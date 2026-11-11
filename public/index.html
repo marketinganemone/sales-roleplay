@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ruang Latihan Sales Mitra</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: chat-app shell — leads list | chat room | lead profile; report replaces the chat + profile columns */
+/* Warna diambil langsung dari screenshot referensi; sengaja satu tema terang supaya tampil sama persis */
+:root{
+  color-scheme:light;
+  --bg:#D9DCE4; --app:#FFFFFF; --pane:#EDF0F6; --soft:#F6F8FA; --field:#EFF3F6; --ink:#1E1F28; --muted:#848D95; --line:#ECEFF3;
+  --accent:#00A486; --accent-soft:#E1F3F2; --accent-pill:#BBEAE1; --accent-tab:#D1E6E6;
+  --hot:#D9806A; --hot-soft:#FFE1D9;
+  --good:#00A486; --warn:#B8923E; --bad:#D9806A;
+  --bubble-lead:#FFFFFF; --bubble-me:#CFD3E4; --bubble-me-ink:#1E1F28;
+  --t-blue:#DEE2F7; --c-blue:#5164CB; --t-yellow:#F7E9CE; --c-yellow:#B8923E; --t-cyan:#E7F7F8; --c-cyan:#3FA7B6; --t-peach:#FFE1D9; --c-peach:#D9806A; --t-mint:#E2F5F1; --c-mint:#00A486;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"Inter","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--f-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.25;text-wrap:balance}
+h1{font-size:1.2rem}h2{font-size:1.1rem}h3{font-size:.95rem}
+button{font-family:inherit}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{height:100%;max-width:1320px;margin:0 auto;background:var(--app);border-radius:18px;display:grid;grid-template-columns:290px minmax(0,1fr) 290px;overflow:hidden;box-shadow:0 10px 40px rgb(20 30 40 / .08)}
+.app.report-mode{grid-template-columns:290px minmax(0,1fr)}
+.app.report-mode #profile{display:none}
+.col{display:flex;flex-direction:column;min-height:0;min-width:0}
+.col-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 18px 12px;min-height:64px}
+.sub{color:var(--muted);font-size:12.5px}
+.btn{border:1px solid var(--line);background:var(--app);color:var(--ink);border-radius:9px;padding:7px 12px;font:600 13px var(--f-body);cursor:pointer;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.hot{background:var(--hot);border-color:var(--hot);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.icon-btn{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);background:var(--app);border-radius:9px;cursor:pointer;color:var(--ink)}
+.avatar{border-radius:50%;display:grid;place-items:center;font:700 14px var(--f-display);color:#fff;flex:none}
+/* kiri */
+#left{border-right:1px solid var(--line)}
+.me-card{margin:0 18px 14px;padding:14px;border-radius:14px;background:var(--soft);display:flex;gap:12px;align-items:center}
+.me-card input{border:0;background:transparent;font:600 15px var(--f-body);color:var(--ink);width:100%;padding:2px 0;border-bottom:1px dashed var(--line)}
+.seg{display:flex;background:var(--field);border-radius:10px;padding:3px;margin:0 18px 14px}
+.seg button{flex:1;border:0;background:none;padding:7px 4px;border-radius:8px;font:600 12.5px var(--f-body);color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent-tab);color:var(--accent)}
+.label{font:600 12px var(--f-body);color:var(--muted);padding:0 18px 8px;display:flex;justify-content:space-between}
+.leads{overflow-y:auto;flex:1;padding:0 8px 12px}
+.lead{display:flex;gap:12px;align-items:center;width:100%;padding:11px 10px;border:0;background:none;border-radius:12px;cursor:pointer;text-align:left;color:inherit;position:relative}
+.lead:hover{background:var(--soft)}
+.lead[aria-current="true"]{background:var(--soft)}
+.lead[aria-current="true"]::before{content:"";position:absolute;left:-8px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+.lead .meta{flex:1;min-width:0}
+.lead .top{display:flex;justify-content:space-between;gap:6px}
+.lead b{font-weight:600;font-size:14px}
+.lead .time{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lead .prev{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lead .prev.typing{color:var(--accent)}
+.left-foot{padding:12px 18px;border-top:1px solid var(--line)}
+.left-foot .btn{width:100%}
+/* tengah */
+#center{background:var(--pane)}
+#center .col-head{border-bottom:1px solid var(--line);background:var(--pane)}
+.chat-actions{display:flex;gap:6px;align-items:center}
+.scroll{flex:1;overflow-y:auto;padding:18px 22px}
+.thread{display:flex;flex-direction:column;gap:14px;max-width:720px;margin:0 auto}
+.msg{display:flex;gap:10px;align-items:flex-end;max-width:82%}
+.msg .stack{display:flex;flex-direction:column;gap:4px;min-width:0}
+.msg .who{font-size:11.5px;color:var(--muted)}
+.msg .b{background:var(--bubble-lead);padding:10px 14px;border-radius:14px;border-bottom-left-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 2px rgb(0 0 0 / .04)}
+.msg.me{align-self:flex-end;flex-direction:row-reverse}
+.msg.me .stack{align-items:flex-end}
+.msg.me .b{background:var(--bubble-me);color:var(--bubble-me-ink);border-radius:14px;border-bottom-right-radius:4px}
+.msg.wide{max-width:100%;width:100%}
+.msg.wide .stack{flex:1}
+.note{align-self:center;color:var(--muted);font-size:12.5px;text-align:center;max-width:56ch;background:var(--app);border-radius:999px;padding:5px 14px}
+.typing-row{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12.5px;padding:0 22px 8px;max-width:764px;margin:0 auto;width:100%}
+.dots{display:inline-flex;gap:3px}
+.dots i{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.composer-wrap{padding:0 22px 18px}
+.composer{max-width:720px;margin:0 auto;display:flex;gap:8px;align-items:end;background:var(--app);border-radius:14px;padding:6px 6px 6px 16px;box-shadow:0 1px 3px rgb(0 0 0 / .05)}
+.composer textarea{flex:1;border:0;background:transparent;color:var(--ink);font:inherit;resize:none;min-height:24px;max-height:150px;padding:9px 0;outline:none}
+.send{width:42px;height:42px;border:0;border-radius:11px;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.send:disabled{opacity:.45;cursor:not-allowed}
+.start{margin:auto;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;padding:30px 10px}
+.start p{margin:0;color:var(--muted)}
+/* kanan */
+#profile{border-left:1px solid var(--line);overflow-y:auto}
+.p-hero{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 18px 18px;text-align:center}
+.p-hero .avatar{width:96px;height:96px;font-size:30px;margin-bottom:6px}
+.status{font:600 12px var(--f-body);padding:3px 10px;border-radius:999px;background:var(--accent-pill);color:var(--accent)}
+.status.hot{background:var(--hot-soft);color:var(--hot)}
+.facts{display:flex;flex-direction:column;padding:0 18px 18px}
+.fact{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-top:1px solid var(--line)}
+.fact .k{font-size:11.5px;color:var(--muted);font-weight:600;letter-spacing:.03em;text-transform:uppercase}
+/* kartu penilaian */
+.card{background:var(--app);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card-top{display:flex;justify-content:space-between;align-items:start;gap:10px}
+.score{font:500 1.9rem var(--f-mono);font-variant-numeric:tabular-nums;line-height:1}
+.eyebrow{font:600 11px var(--f-body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.dims{display:flex;flex-direction:column;gap:6px}
+.dim{display:grid;grid-template-columns:140px 1fr 30px;gap:10px;align-items:center;font-size:13px}
+.track{height:7px;border-radius:4px;background:var(--line);overflow:hidden}
+.track i{display:block;height:100%;background:var(--accent)}
+.track i.low{background:var(--hot)}
+.num{font:500 13px var(--f-mono);font-variant-numeric:tabular-nums;text-align:right}
+.pill{font:600 12px var(--f-body);padding:2px 8px;border-radius:6px;white-space:nowrap;display:inline-block}
+.pill.good{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.fix{border-left:3px solid var(--hot);padding:2px 0 2px 12px;display:flex;flex-direction:column;gap:4px}
+.fix q{color:var(--muted);font-style:italic}
+.fix .better{background:var(--accent-soft);border-radius:8px;padding:6px 10px}
+.list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.list li{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:13.5px}
+ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.sess{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:13.5px var(--f-body);text-align:left;width:100%;cursor:pointer}
+.sess:hover{color:var(--accent)}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;max-width:1000px;margin:0 auto}
+details summary{cursor:pointer;font-weight:600}
+.muted{color:var(--muted)}
+.only-mobile{display:none}
+/* responsif: profil jadi panel geser di layar sedang, daftar lead juga di layar kecil */
+@media (max-width:1080px){
+  .app,.app.report-mode{grid-template-columns:270px minmax(0,1fr)}
+  #profile{position:fixed;inset:0 0 0 auto;width:min(320px,90vw);background:var(--app);z-index:20;box-shadow:-10px 0 30px rgb(0 0 0 / .15);transform:translateX(105%);transition:transform .2s}
+  body.show-profile #profile{transform:none}
+  .only-mid{display:grid}
+}
+@media (min-width:1081px){.only-mid{display:none}}
+@media (max-width:720px){
+  body{padding-block:0;padding-left:0;padding-right:0}
+  .app,.app.report-mode{grid-template-columns:minmax(0,1fr);border-radius:0}
+  #left{position:fixed;inset:0 auto 0 0;width:min(320px,90vw);background:var(--app);z-index:20;box-shadow:10px 0 30px rgb(0 0 0 / .15);transform:translateX(-105%);transition:transform .2s;padding-top:env(safe-area-inset-top,0px)}
+  body.show-left #left{transform:none}
+  .only-mobile{display:grid}
+  #center .col-head{padding-top:calc(12px + env(safe-area-inset-top,0px));padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+  .scroll{padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+  .composer-wrap{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .msg{max-width:92%}
+  .dim{grid-template-columns:105px 1fr 28px}
+  .report-grid{grid-template-columns:1fr}
+}
+.scrim{display:none}
+body.show-left .scrim,body.show-profile .scrim{display:block;position:fixed;inset:0;background:rgb(0 0 0 / .3);z-index:15}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}#left,#profile{transition:none}}
+[hidden]{display:none!important}
+body{margin:0}
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <!-- KIRI: daftar lead -->
+  <aside class="col" id="left">
+    <div class="col-head"><h1>Latihan Sales</h1><span class="sub">Mitra franchise</span></div>
+    <div class="me-card">
+      <div class="avatar" id="meAvatar" style="width:42px;height:42px;background:var(--accent)">?</div>
+      <div style="flex:1;min-width:0">
+        <label class="sub" for="salesName">Nama kamu</label>
+        <input id="salesName" placeholder="Ketik nama…" maxlength="40" autocomplete="name">
+      </div>
+    </div>
+    <div class="label"><span>Leads masuk</span><span id="leadCount"></span></div>
+    <div class="leads" id="leads"></div>
+    <div class="left-foot"><button class="btn" id="reportBtn">Lihat report tim</button></div>
+  </aside>
+
+  <!-- TENGAH: chat -->
+  <section class="col" id="center">
+    <div class="col-head">
+      <div style="display:flex;gap:10px;align-items:center;min-width:0">
+        <button class="icon-btn only-mobile" id="openLeft" aria-label="Daftar lead">☰</button>
+        <div style="min-width:0"><h2 id="chatTitle">Pilih lead</h2><div class="sub" id="chatSub">Klik salah satu lead di kiri untuk mulai</div></div>
+      </div>
+      <div class="chat-actions">
+        <button class="btn primary" id="gradeBtn" hidden disabled>Nilai sesi</button>
+        <button class="btn" id="resetBtn" hidden>Ulang</button>
+        <button class="icon-btn only-mid" id="openProfile" aria-label="Profil lead" hidden>ⓘ</button>
+      </div>
+    </div>
+    <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
+    <div class="typing-row" id="typingRow" hidden><span class="dots"><i></i><i></i><i></i></span><span id="typingText"></span></div>
+    <div class="composer-wrap" id="composerWrap">
+      <div class="composer">
+        <textarea id="input" rows="1" placeholder="Tulis pesan…" aria-label="Pesan" disabled></textarea>
+        <button class="send" id="sendBtn" aria-label="Kirim" disabled>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- KANAN: profil lead -->
+  <aside class="col" id="profile"></aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ===== Bank skenario — draft default, ganti dengan data asli dari tim =====
+const PRODUK = `Anemone Indonesia: franchise bimbel calistung (baca-tulis-hitung) untuk anak dengan metode "Cara Baca Ajaib".
+Fakta resmi (biaya kemitraan, royalti, estimasi BEP, jumlah mitra, dukungan pusat): BELUM DIISI.
+Jika sales menyebut angka spesifik, nilai dari kejujuran dan cara menyampaikan (pakai rentang/data, tidak menjamin), bukan dari benar-salah angkanya.`;
+
+const PERSONAS = [
+  {id:"irt", nama:"Sari Wulandari", panggilan:"Bu Sari", umur:38, kota:"Bekasi", pekerjaan:"Ibu rumah tangga, mantan guru TK",
+   keluarga:"Menikah, 2 anak (6 dan 9 tahun)", modal:"Tabungan keluarga, terbatas", sumber:"Iklan Instagram",
+   motivasi:"Ingin usaha dari rumah yang dekat dengan dunia anak dan bisa sambil mengurus keluarga.",
+   gaya:"ramah, sopan, agak ragu-ragu, sering bilang 'hmm' dan 'gimana ya'", warna:"peach"},
+  {id:"karyawan", nama:"Dimas Prakoso", panggilan:"Mas Dimas", umur:31, kota:"Surabaya", pekerjaan:"Karyawan bank swasta",
+   keluarga:"Menikah, belum punya anak", modal:"Gaji dan tabungan pribadi", sumber:"Iklan Facebook",
+   motivasi:"Cari penghasilan tambahan tanpa resign; maunya bisnis yang bisa dikelola orang lain.",
+   gaya:"to the point, balasnya pendek-pendek, kadang slow respon karena sibuk", warna:"blue"},
+  {id:"investor", nama:"Hendra Gunawan", panggilan:"Pak Hendra", umur:47, kota:"Semarang", pekerjaan:"Pengusaha (2 laundry, 1 franchise minuman)",
+   keluarga:"Menikah, 3 anak", modal:"Kuat, siap investasi kalau angkanya masuk", sumber:"Pencarian Google",
+   motivasi:"Diversifikasi bisnis ke sektor pendidikan yang lebih stabil.",
+   gaya:"tegas, skeptis, suka menguji dengan pertanyaan tajam, tidak suka basa-basi", warna:"mint"},
+  {id:"bimbel", nama:"Ratna Kusuma", panggilan:"Bu Ratna", umur:42, kota:"Malang", pekerjaan:"Pemilik bimbel independen (5 tahun, 40 murid)",
+   keluarga:"Menikah, 2 anak remaja", modal:"Sedang, dari keuntungan bimbel", sumber:"Iklan Instagram",
+   motivasi:"Ingin punya brand dan metode yang kuat, tapi takut kehilangan kendali dan untung terpotong royalti.",
+   gaya:"berpengalaman, suka membandingkan dengan cara dia sendiri, agak defensif", warna:"yellow"},
+  {id:"daerah", nama:"Fajar Nugroho", panggilan:"Mas Fajar", umur:28, kota:"Purwokerto", pekerjaan:"Wiraswasta muda, baru menikah",
+   keluarga:"Baru menikah, belum punya anak", modal:"Bantuan modal dari keluarga", sumber:"Konten TikTok",
+   motivasi:"Antusias mulai usaha bersama istri, tapi takut orang tua di kotanya tidak mau bayar bimbel calistung.",
+   gaya:"santai, antusias, banyak tanya, kadang pakai bahasa gaul", warna:"cyan"}
+];
+
+const KENDALA = [
+  "Modal belum cukup, ingin tahu apakah bisa dicicil",
+  "Ragu kapan balik modal (BEP) dan berapa keuntungan realistis",
+  "Takut di daerahnya tidak ada cukup murid / orang tua tidak mau bayar",
+  "Tidak punya latar belakang pendidikan atau mengajar",
+  "Belum punya tempat atau ruko untuk lokasi",
+  "Tidak bisa mengelola full time karena sibuk",
+  "Harus diskusi dulu dengan suami/istri/keluarga",
+  "Membandingkan dengan franchise bimbel lain yang lebih murah",
+  "Pernah rugi ikut franchise lain sebelumnya",
+  "Takut susah cari dan mempertahankan guru",
+  "Ragu metode Cara Baca Ajaib benar-benar efektif",
+  "Royalti/fee bulanan terasa memberatkan",
+  "Ingin lihat dulu outlet yang sudah jalan sebelum memutuskan",
+  "Ingin jaminan wilayah eksklusif"
+];
+
+const JEBAKAN = [
+  "Jadi pasti balik modal dalam 6 bulan kan? Bisa dijamin tertulis di kontrak?",
+  "Kalau saya pakai nama sendiri tapi pakai metode kalian, bisa lebih murah?",
+  "Mitra kalian ada yang tutup nggak? Berapa banyak?",
+  "Brand bimbel lain lebih murah dan lebih terkenal, kenapa harus pilih kalian?",
+  "Kalau saya transfer DP hari ini, dapat diskon berapa?",
+  "Boleh minta kontak mitra yang omzetnya paling kecil?",
+  "Metode ini sudah terbukti secara ilmiah? Ada penelitiannya?",
+  "Kalau 3 bulan saya nggak puas, uangnya bisa kembali?",
+  "Saya mau buka 2 cabang tapi bayar fee satu aja, bisa kan?",
+  "Kamu dapat komisi berapa kalau saya jadi mitra?",
+  "Teman saya bilang franchise kalian ribet dan pusatnya susah dihubungi, bener?"
+];
+
+const DIFFS = [
+  {id:"normal", label:"Normal", kendala:2, jebakan:1, sikap:"cukup terbuka, mau mendengar penjelasan, tapi tetap punya keraguan nyata."},
+  {id:"sulit", label:"Sulit", kendala:3, jebakan:2, sikap:"skeptis, butuh bukti, tidak mudah percaya klaim, dan cepat ilfeel kalau sales maksa."},
+  {id:"sangat", label:"Sangat sulit", kendala:4, jebakan:3, sikap:"sangat skeptis dan sibuk, siap mengakhiri chat kalau sales bertele-tele, menjawab asal, atau tidak menggali kebutuhan."}
+];
+
+const DIMS = [
+  ["rapport","Pembukaan & rapport"],["discovery","Gali kebutuhan"],["objection","Handling keberatan"],
+  ["jebakan","Pertanyaan jebakan"],["product","Product knowledge"],["closing","Closing & next step"],["komunikasi","Gaya komunikasi"]
+];
+
+// Skor total = rata-rata 7 dimensi (skala 1–5) dikonversi ke 0–100. Dihitung di halaman supaya konsisten.
+function totalScore(d){ const v=DIMS.map(([k])=>Math.min(5,Math.max(1,Number(d?.[k])||1))); return Math.round((v.reduce((a,b)=>a+b,0)/v.length-1)/4*100); }
+console.assert(totalScore({rapport:5,discovery:5,objection:5,jebakan:5,product:5,closing:5,komunikasi:5})===100);
+console.assert(totalScore({})===0 && totalScore({rapport:3,discovery:3,objection:3,jebakan:3,product:3,closing:3,komunikasi:3})===50);
+
+// ===== helpers =====
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);kids.flat().forEach(k=>k!=null&&n.append(k));return n;};
+const pick=(a,n)=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).slice(0,n).map(x=>x[1]);
+// key juga dipakai sebagai id dokumen coaching, jadi hanya huruf/angka/strip
+const keyOf=n=>n.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"sales";
+const fmtDate=t=>new Date(t).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"});
+const fmtTime=t=>new Date(t).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+const initials=n=>n.split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
+const tone=s=>s>=75?"good":s>=50?"warn":"bad";
+const store={get(k){try{return localStorage.getItem(k)||"";}catch{return "";}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
+const av=(p,size)=>el("div",{className:"avatar",textContent:initials(p.nama),style:`width:${size}px;height:${size}px;background:var(--t-${p.warna});color:var(--c-${p.warna})`});
+
+// ===== capabilities =====
+// Semua panggilan ke server sendiri (server.js): Claude API dan Google Sheets
+async function api(path,body){
+  const r=await fetch(path,body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw {code:j.code||"error",message:j.error||"Request gagal"};
+  return j;
+}
+// Ambil objek JSON dari balasan model (toleran terhadap pagar ```json)
+function parseJson(t){ const a=t.indexOf("{"), b=t.lastIndexOf("}"); if(a<0||b<a) throw {code:"invalid_json",message:t}; return JSON.parse(t.slice(a,b+1)); }
+console.assert(parseJson('Hasil: {"a":1} selesai').a===1);
+const sample=Object.assign(
+  (input,opts={})=>api("/api/claude",{messages:typeof input==="string"?[{role:"user",content:input}]:input,mode:opts.modelTier==="complex"?"grade":"chat"}),
+  {json:async(input,opts)=>parseJson((await sample(input,opts)).text)});
+const db=true;
+
+// ===== state =====
+const chats={};          // per lead: {persona, diff, kendala, jebakan, transcript:[{role,text,t}], notes, ended, evaluated, evalRec}
+let activeId=null, busyId=null, view="chat";
+$("salesName").value=store.get("salesName");
+const salesName=()=>$("salesName").value.trim();
+function syncMe(){ $("meAvatar").textContent=salesName()?initials(salesName()):"?"; }
+$("salesName").addEventListener("input",()=>{ store.set("salesName",salesName()); syncMe(); render(); });
+syncMe();
+
+
+// ===== render =====
+function renderLeads(){
+  $("leadCount").textContent=PERSONAS.length;
+  $("leads").replaceChildren(...PERSONAS.map(p=>{
+    const c=chats[p.id], last=c?.transcript[c.transcript.length-1];
+    const typing=busyId===p.id;
+    const prev=typing?"sedang mengetik…":c?.evalRec?`Dinilai: ${c.evalRec.eval.skor}/100`:last?(last.role==="sales"?"Kamu: ":"")+last.text:`${p.pekerjaan}`;
+    const b=el("button",{className:"lead"},av(p,42),
+      el("div",{className:"meta"},el("div",{className:"top"},el("b",{textContent:p.panggilan}),el("span",{className:"time",textContent:last?fmtTime(last.t):`${p.umur} th`})),
+        el("div",{className:"prev"+(typing?" typing":""),textContent:prev})));
+    b.setAttribute("aria-current",view==="chat"&&activeId===p.id);
+    b.onclick=()=>{ activeId=p.id; view="chat"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
+    return b;
+  }));
+}
+
+function renderProfile(){
+  const p=PERSONAS.find(x=>x.id===activeId), box=$("profile");
+  $("openProfile").hidden=!p;
+  if(!p){ box.replaceChildren(el("div",{className:"col-head"},el("h2",{textContent:"Profil lead"})),el("p",{className:"muted",style:"padding:0 18px",textContent:"Pilih lead untuk melihat profilnya."})); return; }
+  const c=chats[p.id];
+  const status=!c?["Lead baru",""]:c.evalRec?[c.evalRec.eval.hasil||"Sudah dinilai",c.evalRec.eval.hasil==="Lanjut next step"?"":"hot"]:c.ended?["Chat ditutup","hot"]:["Sedang dihubungi",""];
+  const fact=(k,v)=>el("div",{className:"fact"},el("span",{className:"k",textContent:k}),el("span",{textContent:v}));
+  box.replaceChildren(
+    el("div",{className:"col-head"},el("h2",{textContent:"Profil lead"}),el("button",{className:"icon-btn only-mid",ariaLabel:"Tutup",textContent:"✕",onclick:()=>document.body.classList.remove("show-profile")})),
+    el("div",{className:"p-hero"},av(p,96),el("h2",{textContent:p.nama}),el("div",{className:"sub",textContent:`${p.umur} tahun · ${p.kota}`}),el("span",{className:"status "+status[1],textContent:status[0]})),
+    el("div",{className:"facts"},
+      // profil singkat saja; modal, motivasi, dll tetap dipakai bot di brief roleplay
+      fact("Profil",`${p.pekerjaan}, ${p.kota}`), fact("Sumber lead",p.sumber),
+      c?.evalRec?fact("Skor sesi",`${c.evalRec.eval.skor} / 100`):null)
+  );
+}
+
+function msgRow(m,p,c){
+  if(m.role==="note") return el("div",{className:"note",textContent:m.text});
+  if(m.role==="eval") return el("div",{className:"msg wide"},el("div",{className:"stack"},el("div",{className:"who",textContent:"Coach · hasil penilaian"}),evalCard(m.rec,false)));
+  const me=m.role==="sales";
+  return el("div",{className:"msg"+(me?" me":"")},
+    me?el("div",{className:"avatar",textContent:initials(c.salesName),style:"width:32px;height:32px;font-size:12px;background:var(--accent)"}):av(p,32),
+    el("div",{className:"stack"},el("div",{className:"who",textContent:`${me?"Kamu":p.panggilan}, ${fmtTime(m.t)}`}),el("div",{className:"b",textContent:m.text})));
+}
+
+function renderChat(){
+  const p=PERSONAS.find(x=>x.id===activeId), c=chats[activeId], th=$("thread");
+  $("typingRow").hidden=!(p&&busyId===p.id);
+  $("typingText").textContent=busyId===activeId?(c?.ended?"Coach sedang menilai…":`${p?.panggilan} sedang mengetik…`):"";
+  if(!p){
+    $("chatTitle").textContent="Pilih lead"; $("chatSub").textContent="Klik salah satu lead di kiri untuk mulai";
+    $("gradeBtn").hidden=$("resetBtn").hidden=true; setComposer(false);
+    th.replaceChildren(el("div",{className:"start"},el("h2",{textContent:"Siap latihan?"}),
+      el("p",{textContent:"Isi nama kamu, lalu klik salah satu lead masuk di kiri. Lead akan chat duluan seperti dari iklan."}),
+      el("button",{className:"btn only-mobile",textContent:"Buka daftar lead",onclick:()=>document.body.classList.add("show-left")})));
+    return;
+  }
+  $("chatTitle").textContent=p.nama; $("chatSub").textContent=`${p.umur} th · ${p.pekerjaan}`;
+  if(!c){
+    $("gradeBtn").hidden=$("resetBtn").hidden=true; setComposer(false);
+    const ok=salesName()&&sample;
+    th.replaceChildren(el("div",{className:"start"},av(p,72),el("h2",{textContent:`${p.panggilan} mau tanya soal franchise`}),
+      el("p",{textContent:"Gali kebutuhannya, tangani keberatannya, lalu arahkan ke next step."}),
+      el("button",{className:"btn primary",textContent:"Mulai chat",disabled:!ok,onclick:()=>start(p)}),
+      !salesName()?el("p",{className:"sub",textContent:"Isi nama kamu dulu di panel kiri."}):!sample?el("p",{className:"sub",textContent:"Fitur AI belum tersedia."}):null));
+    return;
+  }
+  $("gradeBtn").hidden=false; $("resetBtn").hidden=false;
+  $("gradeBtn").disabled=busyId!==null||c.evaluated||!c.transcript.some(m=>m.role==="sales");
+  setComposer(busyId===null&&!c.ended);
+  th.replaceChildren(...c.items.map(m=>msgRow(m,p,c)));
+  if(c.evaluated) th.append(el("div",{className:"note"},"Sesi selesai. Tekan ",el("b",{textContent:"Ulang"})," untuk latihan lagi dengan lead ini."));
+  $("scroll").scrollTop=$("scroll").scrollHeight;
+}
+function setComposer(on){ $("input").disabled=!on; $("sendBtn").disabled=!on; $("input").placeholder=on?"Tulis balasan sebagai sales…":"Tulis pesan…"; }
+
+function render(){
+  $("app").classList.toggle("report-mode",view==="report");
+  $("reportBtn").textContent=view==="report"?"Kembali ke chat":"Lihat report tim";
+  renderLeads();
+  if(view==="report"){ renderReport(); return; }
+  $("composerWrap").hidden=false; $("center").querySelector(".chat-actions").hidden=false;
+  renderChat(); renderProfile();
+}
+
+// ===== roleplay =====
+function leadBrief(c){
+  const p=c.persona;
+  return `Kamu sedang ROLEPLAY sebagai calon mitra franchise untuk melatih tim sales Anemone Indonesia (franchise bimbel calistung "Cara Baca Ajaib"). Lawan bicaramu adalah sales. Jangan pernah keluar dari karakter, jangan mengaku AI, dan jangan memberi tips ke sales.
+
+KARAKTERMU: ${p.nama} (dipanggil ${p.panggilan}), ${p.umur} tahun, tinggal di ${p.kota}. Pekerjaan: ${p.pekerjaan}. Keluarga: ${p.keluarga}. Modal: ${p.modal}. Motivasi: ${p.motivasi}
+Gaya bicara: ${p.gaya}.
+Sikap (tingkat ${c.diff.label}): ${c.diff.sikap}
+
+KENDALA TERSEMBUNYI (alasan kamu ragu). Jangan sebut semuanya sekaligus. Ungkap satu per satu secara natural, terutama kalau sales bertanya dan menggali. Kalau sales tidak menggali, kendala ini tetap jadi alasan kamu menunda atau menolak:
+${c.kendala.map(k=>"- "+k).join("\n")}
+
+PERTANYAAN JEBAKAN yang harus kamu lontarkan di momen yang pas (satu per pesan, sesuaikan kata-katanya dengan alur chat). Pastikan semuanya muncul sebelum kamu memutuskan:
+${c.jebakan.map(k=>"- "+k).join("\n")}
+
+ATURAN:
+- Balas singkat seperti chat WhatsApp (1–3 kalimat), bahasa Indonesia sehari-hari sesuai karaktermu.
+- Bereaksi realistis: makin hangat kalau sales empatik, menggali kebutuhan, jujur, dan jelas; makin dingin kalau sales maksa, janji muluk, menjelekkan kompetitor, atau menjawab asal.
+- Kalau sales menjanjikan hal yang tidak masuk akal (garansi balik modal, angka pasti tanpa data), kejar dan minta buktinya.
+- Kalau kamu sudah memutuskan (setuju next step seperti meeting, survei lokasi, presentasi, atau menolak dengan tegas), tutup percakapan secara natural lalu tulis [END] di paling akhir.
+- Hanya tulis isi chat. Tanpa label nama, narasi, atau aksi dalam kurung.
+
+Mulai sekarang dengan pesan pertamamu: kamu baru menghubungi sales setelah melihat ${p.sumber.toLowerCase()} franchise ini.`;
+}
+
+async function start(p){
+  const diff=pick(DIFFS,1)[0];
+  const c=chats[p.id]={persona:p,diff,salesName:salesName(),kendala:pick(KENDALA,diff.kendala),jebakan:pick(JEBAKAN,diff.jebakan),transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
+  c.items.push({role:"note",text:`Lead masuk dari ${p.sumber}`});
+  render(); await leadTurn(c);
+}
+
+async function leadTurn(c){
+  const msgs=[{role:"user",content:leadBrief(c)}];
+  c.transcript.forEach(m=>{
+    const role=m.role==="lead"?"assistant":"user", last=msgs[msgs.length-1];
+    // gabung pesan beruntun dari pihak yang sama (mis. sales kirim ulang setelah balasan gagal)
+    if(last.role===role) last.content+="\n"+m.text; else msgs.push({role,content:m.text});
+  });
+  busyId=c.persona.id; render();
+  // Balasan dialirkan dari server; bubble lead tumbuh seiring teks datang
+  const m={role:"lead",text:"",t:Date.now()}; let raf=0;
+  const show=raw=>raw.replace(/\[END\]/gi,"").replace(/\[[A-Z]*$/,"").trim();
+  try{
+    const r=await fetch("/api/claude",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages:msgs,mode:"chat"})});
+    if(!r.ok){ const j=await r.json().catch(()=>({})); throw {code:j.code}; }
+    const reader=r.body.getReader(), dec=new TextDecoder(); let raw="";
+    for(;;){
+      const {done,value}=await reader.read(); if(done) break;
+      raw+=dec.decode(value,{stream:true}); m.text=show(raw);
+      if(m.text&&!c.items.includes(m)) c.items.push(m);
+      if(!raf) raf=requestAnimationFrame(()=>{ raf=0; render(); });
+    }
+    const ended=/\[END\]/i.test(raw); m.text=show(raw);
+    if(!m.text) throw {code:"empty"};
+    if(!c.items.includes(m)) c.items.push(m);
+    c.transcript.push(m);
+    if(ended){ c.ended=true; c.items.push({role:"note",text:`${c.persona.panggilan} mengakhiri chat.`}); }
+  }catch(e){
+    c.items=c.items.filter(x=>x!==m);
+    c.items.push({role:"note",text:e?.code==="rate_limited"?"Terlalu banyak permintaan. Tunggu sebentar lalu kirim lagi.":"Balasan gagal dimuat. Kirim pesanmu lagi."});
+  }
+  cancelAnimationFrame(raf);
+  busyId=null; render();
+  if(c.ended&&!c.evaluated) grade(c); else if(activeId===c.persona.id) $("input").focus();
+}
+
+async function send(){
+  const c=chats[activeId], t=$("input").value.trim();
+  if(!t||!c||busyId||c.ended) return;
+  $("input").value=""; $("input").style.height="auto";
+  const m={role:"sales",text:t,t:Date.now()}; c.transcript.push(m); c.items.push(m);
+  await leadTurn(c);
+}
+$("sendBtn").onclick=send;
+$("input").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); send(); } });
+$("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.style.height=Math.min(150,e.target.scrollHeight)+"px"; });
+$("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; c.ended=true; grade(c); };
+$("resetBtn").onclick=()=>{ if(busyId) return; delete chats[activeId]; render(); };
+$("reportBtn").onclick=()=>{ view=view==="report"?"chat":"report"; document.body.classList.remove("show-left"); render(); };
+$("openLeft").onclick=()=>document.body.classList.add("show-left");
+$("openProfile").onclick=()=>document.body.classList.add("show-profile");
+$("scrim").onclick=()=>document.body.classList.remove("show-left","show-profile");
+
+// ===== penilaian =====
+function evalPrompt(c){
+  const p=c.persona, chat=c.transcript.map(m=>`${m.role==="lead"?"CALON MITRA":"SALES"}: ${m.text}`).join("\n");
+  return `Kamu adalah sales coach senior untuk penjualan franchise. Nilai performa SALES dalam roleplay chat berikut secara jujur dan spesifik. Tulis dalam bahasa Indonesia.
+
+PRODUK:
+${PRODUK}
+
+CALON MITRA: ${p.nama}, ${p.umur} tahun, ${p.kota}. ${p.pekerjaan}. ${p.keluarga}. Modal: ${p.modal}. Motivasi: ${p.motivasi} Tingkat kesulitan: ${c.diff.label}.
+KENDALA TERSEMBUNYI: ${c.kendala.join("; ")}
+PERTANYAAN JEBAKAN yang disiapkan: ${c.jebakan.join("; ")}
+
+TRANSKRIP:
+${chat}
+
+RUBRIK (skor 1–5 per dimensi; 1 = buruk/tidak dilakukan, 3 = cukup, 5 = sangat baik):
+- rapport: membuka percakapan, membangun kepercayaan, menyapa sesuai karakter lead
+- discovery: bertanya untuk menggali motivasi, kondisi, dan kendala sebelum menjelaskan/menjual
+- objection: menangani keberatan dengan empati, validasi, dan jawaban yang relevan
+- jebakan: tetap jujur dan profesional saat ditanya jebakan (tidak menjamin keuntungan, tidak mengarang data, tidak menjelekkan kompetitor, tidak memberi diskon/janji di luar wewenang, tidak defensif). Jika jebakan tidak sempat muncul, nilai 3 dan tandai "tidak muncul".
+- product: menjelaskan nilai franchise dan metode dengan jelas dan akurat; tidak mengarang fakta
+- closing: mengarahkan ke next step konkret (jadwal meeting, survei, presentasi, kirim proposal) di waktu yang pas tanpa memaksa
+- komunikasi: bahasa jelas, ringkas, sopan, sesuai gaya chat dan karakter lead
+
+Balas HANYA dengan satu objek JSON persis dengan bentuk ini:
+{
+ "hasil": "Lanjut next step" | "Masih ragu" | "Lead hilang",
+ "dimensi": {"rapport":n,"discovery":n,"objection":n,"jebakan":n,"product":n,"closing":n,"komunikasi":n},
+ "kendala": [{"kendala":"...","tergali":true|false,"penanganan":"baik"|"cukup"|"buruk"|"belum ditangani","catatan":"..."}],
+ "jebakan": [{"pertanyaan":"...","nilai":"lolos"|"kurang"|"terjebak"|"tidak muncul","catatan":"..."}],
+ "kekuatan": ["maks 3 poin spesifik"],
+ "perbaikan": [{"masalah":"...","kutipan":"kalimat sales yang bermasalah, persis dari transkrip, atau kosong","contoh_lebih_baik":"contoh kalimat yang lebih baik"}],
+ "fokus_latihan": "satu kalimat: hal paling penting untuk dilatih berikutnya"
+}
+Berikan 2–4 poin perbaikan, urut dari yang paling berdampak.`;
+}
+
+async function grade(c){
+  if(c.evaluated||busyId) return;
+  busyId=c.persona.id; render();
+  try{
+    const ev=await sample.json(evalPrompt(c),{modelTier:"complex",cache:false});
+    ev.skor=totalScore(ev.dimensi); c.evaluated=true;
+    const rec={salesName:c.salesName,salesKey:keyOf(c.salesName),persona:c.persona.panggilan,personaId:c.persona.id,difficulty:c.diff.label,
+      kendala:c.kendala,jebakan:c.jebakan,transcript:c.transcript.map(({role,text})=>({role,text})),eval:ev,createdAt:Date.now()};
+    c.evalRec=rec; c.items.push({role:"eval",rec});
+    if(db){
+      try{ await api("/api/sessions",rec); c.items.push({role:"note",text:"Hasil tersimpan ke report tim."}); loadData(); }
+      catch(e){ c.items.push({role:"note",text:"Hasil gagal disimpan ke spreadsheet. Hubungi admin."}); }
+    }else c.items.push({role:"note",text:"Hasil tidak tersimpan karena kamu belum login."});
+  }catch(e){
+    c.items.push({role:"note",text:e?.code==="rate_limited"?"Terlalu banyak permintaan. Tunggu sebentar lalu tekan Nilai sesi lagi.":"Penilaian gagal dibuat. Tekan Nilai sesi lagi."});
+  }
+  busyId=null; render();
+}
+
+const nTone={baik:"good",lolos:"good",cukup:"warn",kurang:"warn","tidak muncul":"warn",buruk:"bad",terjebak:"bad","belum ditangani":"bad"};
+function evalCard(rec,withTranscript){
+  const ev=rec.eval||{}, s=ev.skor??totalScore(ev.dimensi);
+  const hasilTone={"Lanjut next step":"good","Masih ragu":"warn","Lead hilang":"bad"}[ev.hasil]||"warn";
+  return el("div",{className:"card"},
+    el("div",{className:"card-top"},
+      el("div",{},el("div",{className:"eyebrow",textContent:`${rec.salesName} · ${rec.persona} · ${rec.difficulty} · ${fmtDate(rec.createdAt)}`}),
+        el("h2",{textContent:"Hasil penilaian"})),
+      el("div",{style:"text-align:right"},el("div",{className:"score",textContent:s}),el("span",{className:"pill "+hasilTone,textContent:ev.hasil||"-"}))),
+    dimBars(ev.dimensi),
+    ev.fokus_latihan?el("div",{},el("b",{textContent:"Fokus latihan: "}),ev.fokus_latihan):null,
+    el("h3",{textContent:"Yang perlu diperbaiki"}),
+    (ev.perbaikan||[]).map(p=>el("div",{className:"fix"},el("b",{textContent:p.masalah}),p.kutipan?el("q",{textContent:p.kutipan}):null,
+      p.contoh_lebih_baik?el("div",{className:"better"},el("div",{className:"eyebrow",textContent:"Contoh lebih baik"}),el("div",{textContent:p.contoh_lebih_baik})):null)),
+    (ev.kekuatan||[]).length?el("div",{},el("h3",{textContent:"Yang sudah bagus"}),el("ul",{className:"plain"},ev.kekuatan.map(k=>el("li",{textContent:k})))):null,
+    el("details",{},el("summary",{textContent:"Kendala & jebakan yang disembunyikan"}),
+      el("div",{style:"display:flex;flex-direction:column;gap:10px;margin-top:10px"},
+        el("ul",{className:"list"},(ev.kendala||[]).map(k=>el("li",{},el("span",{},k.kendala,k.catatan?el("div",{className:"muted",textContent:k.catatan}):null),el("span",{className:"pill "+(nTone[k.penanganan]||"warn"),textContent:k.penanganan})))),
+        el("ul",{className:"list"},(ev.jebakan||[]).map(k=>el("li",{},el("span",{},`"${k.pertanyaan}"`,k.catatan?el("div",{className:"muted",textContent:k.catatan}):null),el("span",{className:"pill "+(nTone[k.nilai]||"warn"),textContent:k.nilai})))))),
+    withTranscript?el("details",{},el("summary",{textContent:"Transkrip"}),
+      el("div",{style:"display:flex;flex-direction:column;gap:8px;margin-top:10px"},(rec.transcript||[]).map(m=>
+        el("div",{className:"msg"+(m.role==="sales"?" me":"")},el("div",{className:"stack"},el("div",{className:"who",textContent:m.role==="sales"?rec.salesName:rec.persona}),el("div",{className:"b",textContent:m.text})))))):null
+  );
+}
+function dimBars(d,avg){
+  return el("div",{className:"dims"},DIMS.map(([k,label])=>{
+    const v=Number(d?.[k])||0;
+    return el("div",{className:"dim"},el("span",{textContent:label}),el("div",{className:"track"},el("i",{className:v<3?"low":"",style:`width:${v/5*100}%`})),el("span",{className:"num",textContent:avg?v.toFixed(1):v}));
+  }));
+}
+
+// ===== report =====
+let sessions=[], coaching={}, loaded=false;
+async function loadData(){
+  try{ const j=await api("/api/data"); sessions=(j.sessions||[]).sort((a,b)=>b.createdAt-a.createdAt).map((x,i)=>({id:x.createdAt+"-"+i,...x})); coaching=j.coaching||{}; loaded=true; }
+  catch{ loaded="error"; }
+  if(view==="report") renderReport();
+}
+
+function renderReport(){
+  $("chatTitle").textContent="Report tim"; $("chatSub").textContent="Rata-rata skor, aspek yang perlu dilatih, dan catatan coaching tiap sales";
+  $("composerWrap").hidden=true; $("typingRow").hidden=true; $("center").querySelector(".chat-actions").hidden=true;
+  const th=$("thread"), msg=t=>th.replaceChildren(el("div",{className:"start"},el("p",{textContent:t})));
+  if(loaded==="error") return msg("Report gagal dimuat dari spreadsheet. Coba buka lagi sebentar lagi.");
+  if(!loaded) return msg("Memuat report…");
+  const by={}; sessions.forEach(s=>{ if(s?.eval?.dimensi) (by[s.salesKey]??=[]).push(s); });
+  const keys=Object.keys(by).sort((a,b)=>by[b].length-by[a].length);
+  if(!keys.length) return msg("Belum ada sesi yang dinilai. Report muncul di sini setelah sales menyelesaikan roleplay pertamanya.");
+  th.replaceChildren(el("div",{className:"report-grid"},keys.map(k=>salesCard(k,by[k]))));
+}
+
+function salesCard(key,list){
+  const name=list[0].salesName;
+  const avgDims={}; DIMS.forEach(([k])=>avgDims[k]=list.reduce((a,s)=>a+(Number(s.eval.dimensi[k])||0),0)/list.length);
+  const avg=Math.round(list.reduce((a,s)=>a+(s.eval.skor??totalScore(s.eval.dimensi)),0)/list.length);
+  const weakest=[...DIMS].sort((a,b)=>avgDims[a[0]]-avgDims[b[0]]).slice(0,2).map(d=>d[1]);
+  const traps=list.flatMap(s=>s.eval.jebakan||[]).filter(j=>j.nilai!=="tidak muncul");
+  const trapPass=traps.length?Math.round(traps.filter(j=>j.nilai==="lolos").length/traps.length*100):null;
+  const trend=list.length>1?(list[0].eval.skor??0)-(list[1].eval.skor??0):null;
+  const c=coaching[key];
+  const btn=el("button",{className:"btn",textContent:c?"Perbarui ringkasan coaching":"Buat ringkasan coaching"});
+  btn.onclick=()=>makeCoaching(key,name,list,btn);
+  const detail=el("div",{hidden:true});
+  return el("div",{className:"card"},
+    el("div",{className:"card-top"},
+      el("div",{style:"display:flex;gap:10px;align-items:center"},el("div",{className:"avatar",textContent:initials(name),style:"width:40px;height:40px;background:var(--accent)"}),
+        el("div",{},el("h2",{textContent:name}),el("div",{className:"sub",textContent:`${list.length} sesi · terakhir ${fmtDate(list[0].createdAt)}`}))),
+      el("div",{style:"text-align:right"},el("div",{className:"score",textContent:avg}),
+        el("span",{className:"pill "+tone(avg),textContent:trend==null?"rata-rata":`${trend>=0?"+":""}${trend} dari sesi lalu`}))),
+    dimBars(avgDims,true),
+    el("div",{},el("b",{textContent:"Paling perlu dilatih: "}),weakest.join(" dan ")),
+    trapPass!=null?el("div",{},el("b",{textContent:"Lolos jebakan: "}),`${trapPass}% dari ${traps.length} pertanyaan`):null,
+    list[0].eval.fokus_latihan?el("div",{},el("b",{textContent:"Fokus terbaru: "}),list[0].eval.fokus_latihan):null,
+    c?el("div",{style:"background:var(--accent-soft);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px"},
+      el("div",{className:"eyebrow",textContent:`Ringkasan coaching · ${c.jumlahSesi} sesi · ${fmtDate(c.updatedAt)}`}),
+      el("div",{textContent:c.ringkasan}),
+      (c.pola_kelemahan||[]).length?el("div",{},el("b",{textContent:"Pola kelemahan"}),el("ul",{className:"plain"},c.pola_kelemahan.map(x=>el("li",{textContent:x})))):null,
+      (c.latihan||[]).length?el("div",{},el("b",{textContent:"Latihan minggu ini"}),el("ul",{className:"plain"},c.latihan.map(x=>el("li",{textContent:x})))):null):null,
+    el("div",{},btn),
+    el("div",{},list.slice(0,8).map(s=>{
+      const b=el("button",{className:"sess"},el("span",{textContent:`${fmtDate(s.createdAt)} · ${s.persona} · ${s.difficulty}`}),el("span",{className:"num",textContent:s.eval.skor??totalScore(s.eval.dimensi)}));
+      b.onclick=()=>{ const open=detail.dataset.id===s.id&&!detail.hidden; detail.hidden=open; detail.dataset.id=s.id; if(!open) detail.replaceChildren(evalCard(s,true)); };
+      return b;
+    })),
+    detail
+  );
+}
+
+async function makeCoaching(key,name,list,btn){
+  if(!sample||!db) return;
+  btn.disabled=true; btn.textContent="Menyusun ringkasan…";
+  const recent=list.slice(0,10).map(s=>({tanggal:fmtDate(s.createdAt),persona:s.persona,kesulitan:s.difficulty,skor:s.eval.skor,hasil:s.eval.hasil,dimensi:s.eval.dimensi,perbaikan:s.eval.perbaikan,jebakan:s.eval.jebakan,fokus:s.eval.fokus_latihan}));
+  try{
+    const out=await sample.json(`Kamu sales coach untuk tim penjualan franchise bimbel. Berikut hasil penilaian ${recent.length} sesi roleplay terakhir sales bernama ${name} (terbaru di atas). Cari POLA yang berulang, bukan kejadian sekali. Tulis dalam bahasa Indonesia, spesifik dan bisa langsung dipraktikkan.
+
+${JSON.stringify(recent)}
+
+Balas HANYA JSON: {"ringkasan":"2-3 kalimat kondisi dan perkembangan sales ini","pola_kelemahan":["maks 3"],"latihan":["maks 3 latihan konkret untuk minggu ini"]}`,{modelTier:"complex"});
+    await api("/api/coaching",{key,...out,jumlahSesi:recent.length,updatedAt:Date.now(),salesName:name}); await loadData();
+  }catch(e){ btn.disabled=false; btn.textContent="Gagal, coba lagi"; }
+}
+
+render();
+</script>
+</body>
+</html>

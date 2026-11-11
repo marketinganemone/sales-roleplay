@@ -1,0 +1,7 @@
+# /etc/caddy/Caddyfile — Caddy otomatis mengurus sertifikat HTTPS
+roleplay.anemoneindonesia.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:3000 {
+		flush_interval -1
+	}
+}

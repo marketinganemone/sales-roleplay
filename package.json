@@ -1,0 +1,16 @@
+{
+  "name": "sales-roleplay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Latihan roleplay sales mitra franchise dengan Claude, report di Google Sheets",
+  "type": "module",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0"
+  }
+}
