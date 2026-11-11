@@ -28,7 +28,7 @@ Model: `claude-opus-5-5`. Chat roleplay memakai effort `low` supaya cepat, penil
 
 ```bash
 cd /opt/sales-roleplay
-S=$(curl -sL -X POST -d '{"action":"init"}' "$(grep ^SHEETS_URL= .env | cut -d= -f2-)" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])') \
+S=$(curl -sL -d '{"action":"init"}' "$(grep ^SHEETS_URL= .env | cut -d= -f2-)" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])') \
   && grep -v '^SHEETS_SECRET=' .env > .env.tmp && echo "SHEETS_SECRET=$S" >> .env.tmp && mv .env.tmp .env && chmod 600 .env \
   && sudo docker compose up -d --force-recreate
 ```
