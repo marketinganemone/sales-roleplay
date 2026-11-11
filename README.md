@@ -60,13 +60,12 @@ cd /opt/sales-roleplay
 cp .env.example .env && chmod 600 .env    # isi TEAM_PASS, SHEETS_URL, SHEETS_SECRET
 ./deploy/set-api-key.sh                   # isi Claude API key, lalu build dan jalankan container
 
-# HTTPS: tambahkan blok roleplay ke Caddyfile yang sudah ada, cek, lalu reload tanpa downtime
+# HTTPS: tambahkan blok roleplay ke Caddyfile yang sudah ada, lalu muat lewat admin API Caddy (tanpa downtime)
 cat deploy/Caddyfile | sudo tee -a /opt/anemone-meet/Caddyfile
-sudo docker exec anemone-meet-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-sudo docker exec anemone-meet-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+curl -X POST localhost:2019/load -H "Content-Type: text/caddyfile" --data-binary @/opt/anemone-meet/Caddyfile
 ```
 
-Gunakan `tee -a` (append). Caddyfile di-mount sebagai satu file ke container, jadi editor yang membuat file baru (misalnya `sed -i`) bisa memutus mount tersebut.
+Caddyfile di-mount sebagai satu file ke container. Kalau file di host pernah diganti (bukan diedit di tempat), container masih melihat versi lama, sehingga `caddy reload` di dalam container tidak membaca perubahan. Admin API (`localhost:2019/load`) membaca file langsung dari host, jadi selalu memakai isi terbaru. Kalau isinya salah, Caddy menolak dan tetap memakai konfigurasi lama. Saat container Caddy di-restart, Docker memasang ulang file terbaru dari host.
 
 ### Update setelah ada perubahan
 
