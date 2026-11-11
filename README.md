@@ -3,26 +3,28 @@
 Web app roleplay untuk melatih tim sales franchise Cara Baca Ajaib. Sales chat dengan calon mitra (diperankan Claude) yang punya kendala tersembunyi dan pertanyaan jebakan. Setelah selesai, sales mendapat skor dan catatan perbaikan. Semua hasil tersimpan di Google Sheets dan bisa dilihat di halaman Report Tim.
 
 ```
-Browser ──HTTPS──> Caddy (VPS) ──> server.js (Node) ──> Claude API
-                                          └──────────> Apps Script ──> Google Sheets
+Browser ──HTTPS──> Caddy (VPS) ──> server.js (Node, Docker) ──> Claude API
+                                          └──────────────────> Apps Script ──> Google Sheets
 ```
 
 - `public/index.html`: tampilan (daftar lead, room chat, profil lead, report)
 - `server.js`: server Node tanpa framework. Berisi login tim, proxy ke Claude API (balasan chat di-stream), dan proxy ke Sheets. API key tidak pernah sampai ke browser.
 - `apps-script/Code.gs`: script penyimpan data di Google Sheet
-- `deploy/`: konfigurasi Caddy (HTTPS) dan systemd
+- `Dockerfile`, `compose.yml`: menjalankan aplikasi sebagai container
+- `deploy/Caddyfile`: blok yang ditambahkan ke Caddy di server
+- `deploy/set-api-key.sh`: mengisi Claude API key di server tanpa menampilkannya di layar
 
 Model: `claude-opus-5-5`. Chat roleplay memakai effort `low` supaya cepat, penilaian memakai `high`. Kalau model menolak membalas, API otomatis mencoba model cadangan (`fallbacks: "default"`).
 
 ## 1. Google Sheets
 
-1. Buat Google Sheet baru, misalnya "Report Latihan Sales".
+1. Buka Google Sheet "Report Latihan Sales" (atau buat baru).
 2. Buka **Extensions → Apps Script**, hapus isi `Code.gs`, lalu tempel isi `apps-script/Code.gs`.
-3. Buka **Project Settings → Script Properties → Add property**, isi `SECRET` dengan string acak yang panjang. Simpan nilainya untuk `.env`.
+3. Buka **Project Settings → Script Properties → Add property**. Nama: `SECRET`. Nilai: sama dengan `SHEETS_SECRET` di `.env`.
 4. Klik **Deploy → New deployment → Web app**.
    - Execute as: **Me**
    - Who has access: **Anyone** (data tetap aman karena tiap request wajib membawa `SECRET`)
-5. Izinkan akses, lalu salin URL yang berakhiran `/exec`. URL ini jadi nilai `SHEETS_URL`.
+5. Izinkan akses, lalu salin URL yang berakhiran `/exec`. URL ini jadi nilai `SHEETS_URL` di `.env`.
 
 Sheet `Sesi` dan `Coaching` dibuat otomatis saat data pertama masuk. Kolom terakhir (`Data (JSON)`) dipakai aplikasi, jadi jangan diedit. Kolom lainnya bebas dipakai untuk filter atau pivot.
 
@@ -36,50 +38,38 @@ Untuk VPS yang punya alamat IP, pakai **A record**, bukan CNAME:
 |---|---|---|
 | A | `roleplay` | IP publik VPS |
 
-CNAME hanya bisa menunjuk ke nama domain lain, bukan ke IP. CNAME baru dipakai kalau VPS punya hostname sendiri (misalnya `vps123.provider.com`), dengan record `CNAME roleplay → vps123.provider.com`. Kalau domain dikelola lewat Cloudflare, set proxy ke **DNS only** (awan abu-abu) dulu sampai HTTPS jalan.
+CNAME hanya bisa menunjuk ke nama domain lain, bukan ke IP. Kalau domain dikelola lewat Cloudflare, set proxy ke **DNS only** (awan abu-abu) supaya Caddy bisa membuat sertifikat HTTPS.
 
-## 3. VPS (Ubuntu/Debian)
+## 3. VPS
+
+Server memakai Caddy yang sudah ada (stack Anemone Meet di `/opt/anemone-meet`, Docker, network host). Aplikasi ini berjalan sebagai container terpisah di port 3100.
 
 ```bash
-# Node.js 22 LTS dan Caddy
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs caddy git
-
-# User khusus aplikasi dan kode
-sudo useradd --system --home /opt/sales-roleplay roleplay
-sudo git clone https://github.com/<akun>/sales-roleplay.git /opt/sales-roleplay
+# Kode (repo private, clone pakai deploy key read-only)
+git clone git@github.com:<akun>/sales-roleplay.git /opt/sales-roleplay
 cd /opt/sales-roleplay
-sudo npm ci --omit=dev
-sudo cp .env.example .env
-sudo nano .env            # isi API key, login tim, SHEETS_URL, SHEETS_SECRET
-sudo chown -R roleplay:roleplay /opt/sales-roleplay
-sudo chmod 600 .env
+cp .env.example .env && chmod 600 .env    # isi TEAM_PASS, SHEETS_URL, SHEETS_SECRET
+./deploy/set-api-key.sh                   # isi Claude API key, lalu build dan jalankan container
 
-# Jalankan sebagai service
-sudo cp deploy/sales-roleplay.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now sales-roleplay
-
-# HTTPS lewat Caddy
-sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
-sudo systemctl reload caddy
+# HTTPS: tambahkan blok roleplay ke Caddyfile yang sudah ada, cek, lalu reload tanpa downtime
+cat deploy/Caddyfile | sudo tee -a /opt/anemone-meet/Caddyfile
+sudo docker exec anemone-meet-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo docker exec anemone-meet-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 
-Repo ini private, jadi `git clone` di VPS butuh akses. Cara paling gampang: tambahkan **deploy key** (read-only) di GitHub → repo → Settings → Deploy keys, lalu clone pakai alamat SSH (`git@github.com:<akun>/sales-roleplay.git`).
-
-Pastikan port 80 dan 443 terbuka (`sudo ufw allow 80,443/tcp` kalau pakai ufw). Setelah DNS aktif, buka `https://roleplay.anemoneindonesia.com` dan login dengan `TEAM_USER` / `TEAM_PASS`.
+Gunakan `tee -a` (append). Caddyfile di-mount sebagai satu file ke container, jadi editor yang membuat file baru (misalnya `sed -i`) bisa memutus mount tersebut.
 
 ### Update setelah ada perubahan
 
 ```bash
-cd /opt/sales-roleplay && sudo -u roleplay git pull && sudo -u roleplay npm ci --omit=dev && sudo systemctl restart sales-roleplay
+cd /opt/sales-roleplay && git pull && sudo docker compose up -d --build
 ```
 
 ### Cek kalau ada masalah
 
 ```bash
-sudo journalctl -u sales-roleplay -f     # log aplikasi
-curl -u sales:PASSWORD http://127.0.0.1:3000/healthz
+sudo docker compose -f /opt/sales-roleplay/compose.yml logs -f --tail 50
+curl -s http://127.0.0.1:3100/healthz -u sales:PASSWORD
 ```
 
 ## Jalankan di laptop
@@ -87,7 +77,7 @@ curl -u sales:PASSWORD http://127.0.0.1:3000/healthz
 ```bash
 npm install
 cp .env.example .env      # isi minimal ANTHROPIC_API_KEY
-npm start                 # http://127.0.0.1:3000
+npm start                 # http://127.0.0.1:3100
 ```
 
 Tanpa `TEAM_USER`, halaman terbuka tanpa login. Tanpa `SHEETS_URL`, latihan tetap jalan, tapi hasilnya tidak tersimpan.
@@ -98,5 +88,5 @@ Persona, kendala, pertanyaan jebakan, dan fakta produk ada di bagian atas `<scri
 
 ## Catatan keamanan
 
-- Satu login dipakai bersama seluruh tim. Ganti `TEAM_PASS` kalau ada anggota tim yang keluar.
+- Satu login dipakai bersama seluruh tim. Ganti `TEAM_PASS` kalau ada anggota tim yang keluar, lalu jalankan `sudo docker compose up -d`.
 - Prompt disusun di browser, jadi siapa pun yang punya login tim bisa memakai endpoint `/api/claude` untuk hal lain. Pantau pemakaian di Anthropic Console dan pasang spend limit di sana.

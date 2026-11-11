@@ -1,0 +1,7 @@
+# Network host supaya Caddy (juga network host) bisa reverse proxy ke 127.0.0.1:$PORT
+services:
+  app:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    env_file: .env

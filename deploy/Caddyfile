@@ -1,7 +1,8 @@
-# /etc/caddy/Caddyfile — Caddy otomatis mengurus sertifikat HTTPS
+# Tambahkan blok ini ke Caddyfile yang sudah ada di server (jangan menimpa blok lain).
+# Port harus sama dengan PORT di .env.
 roleplay.anemoneindonesia.com {
 	encode gzip
-	reverse_proxy 127.0.0.1:3000 {
+	reverse_proxy 127.0.0.1:3100 {
 		flush_interval -1
 	}
 }
