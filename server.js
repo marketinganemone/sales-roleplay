@@ -4,8 +4,9 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { timingSafeEqual } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
+import { fetchKnowledge } from "./knowledge.js";
 
-const { PORT = "3000", TEAM_USER, TEAM_PASS, SHEETS_URL, SHEETS_SECRET } = process.env;
+const { PORT = "3000", TEAM_USER, TEAM_PASS, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic(); // membaca ANTHROPIC_API_KEY dari environment
 const INDEX = await readFile(new URL("./public/index.html", import.meta.url));
@@ -84,6 +85,22 @@ async function complete(res, messages) {
   sendJson(res, 200, { text: r.content.filter((b) => b.type === "text").map((b) => b.text).join("") });
 }
 
+// Pengetahuan agent dari Google Sheet, disimpan 5 menit. Kalau sheet sedang tidak bisa dibaca,
+// versi terakhir yang berhasil tetap dipakai supaya latihan tidak berhenti.
+let knowledge = null, knowledgeAt = 0;
+async function getKnowledge(force) {
+  if (!KNOWLEDGE_SHEET_ID) throw Object.assign(new Error("KNOWLEDGE_SHEET_ID belum disetel"), { status: 503 });
+  if (!force && knowledge && Date.now() - knowledgeAt < 5 * 60_000) return knowledge;
+  try {
+    knowledge = await fetchKnowledge(KNOWLEDGE_SHEET_ID);
+    knowledgeAt = Date.now();
+  } catch (err) {
+    console.error("Gagal memuat sheet pengetahuan:", err.message);
+    if (!knowledge) throw Object.assign(err, { status: 502 });
+  }
+  return knowledge;
+}
+
 async function sheets(action, data) {
   if (!SHEETS_URL || !SHEETS_SECRET) throw Object.assign(new Error("Spreadsheet belum disetel"), { status: 503 });
   // Apps Script membalas 302 ke googleusercontent; fetch mengikutinya otomatis
@@ -113,6 +130,10 @@ const server = http.createServer(async (req, res) => {
       catch (err) { return claudeError(res, err); }
     }
 
+    if (req.method === "GET" && pathname === "/api/knowledge") {
+      const k = await getKnowledge(new URL(req.url, "http://x").searchParams.has("refresh"));
+      return sendJson(res, 200, { ...k, loadedAt: knowledgeAt });
+    }
     if (req.method === "GET" && pathname === "/api/data") {
       const { sessions, coaching } = await sheets("list");
       return sendJson(res, 200, { sessions, coaching });

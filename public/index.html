@@ -203,51 +203,13 @@ body{margin:0}
 <div class="scrim" id="scrim"></div>
 
 <script>
-// ===== Bank skenario — draft default, ganti dengan data asli dari tim =====
+// ===== Pengetahuan agent =====
+// Persona, kendala, library kasus, dan rubrik dibaca dari Google Sheet "DB Kendala Leads Anemone" lewat /api/knowledge.
 const PRODUK = `Anemone Indonesia: franchise bimbel calistung (baca-tulis-hitung) untuk anak dengan metode "Cara Baca Ajaib".
-Fakta resmi (biaya kemitraan, royalti, estimasi BEP, jumlah mitra, dukungan pusat): BELUM DIISI.
+Fakta dan strategi yang boleh dipakai sales ada di panduan handling dari database tim di bawah. Angka promo/fee di kasus lama bukan harga resmi saat ini.
 Jika sales menyebut angka spesifik, nilai dari kejujuran dan cara menyampaikan (pakai rentang/data, tidak menjamin), bukan dari benar-salah angkanya.`;
 
-const PERSONAS = [
-  {id:"irt", nama:"Sari Wulandari", panggilan:"Bu Sari", umur:38, kota:"Bekasi", pekerjaan:"Ibu rumah tangga, mantan guru TK",
-   keluarga:"Menikah, 2 anak (6 dan 9 tahun)", modal:"Tabungan keluarga, terbatas", sumber:"Iklan Instagram",
-   motivasi:"Ingin usaha dari rumah yang dekat dengan dunia anak dan bisa sambil mengurus keluarga.",
-   gaya:"ramah, sopan, agak ragu-ragu, sering bilang 'hmm' dan 'gimana ya'", warna:"peach"},
-  {id:"karyawan", nama:"Dimas Prakoso", panggilan:"Mas Dimas", umur:31, kota:"Surabaya", pekerjaan:"Karyawan bank swasta",
-   keluarga:"Menikah, belum punya anak", modal:"Gaji dan tabungan pribadi", sumber:"Iklan Facebook",
-   motivasi:"Cari penghasilan tambahan tanpa resign; maunya bisnis yang bisa dikelola orang lain.",
-   gaya:"to the point, balasnya pendek-pendek, kadang slow respon karena sibuk", warna:"blue"},
-  {id:"investor", nama:"Hendra Gunawan", panggilan:"Pak Hendra", umur:47, kota:"Semarang", pekerjaan:"Pengusaha (2 laundry, 1 franchise minuman)",
-   keluarga:"Menikah, 3 anak", modal:"Kuat, siap investasi kalau angkanya masuk", sumber:"Pencarian Google",
-   motivasi:"Diversifikasi bisnis ke sektor pendidikan yang lebih stabil.",
-   gaya:"tegas, skeptis, suka menguji dengan pertanyaan tajam, tidak suka basa-basi", warna:"mint"},
-  {id:"bimbel", nama:"Ratna Kusuma", panggilan:"Bu Ratna", umur:42, kota:"Malang", pekerjaan:"Pemilik bimbel independen (5 tahun, 40 murid)",
-   keluarga:"Menikah, 2 anak remaja", modal:"Sedang, dari keuntungan bimbel", sumber:"Iklan Instagram",
-   motivasi:"Ingin punya brand dan metode yang kuat, tapi takut kehilangan kendali dan untung terpotong royalti.",
-   gaya:"berpengalaman, suka membandingkan dengan cara dia sendiri, agak defensif", warna:"yellow"},
-  {id:"daerah", nama:"Fajar Nugroho", panggilan:"Mas Fajar", umur:28, kota:"Purwokerto", pekerjaan:"Wiraswasta muda, baru menikah",
-   keluarga:"Baru menikah, belum punya anak", modal:"Bantuan modal dari keluarga", sumber:"Konten TikTok",
-   motivasi:"Antusias mulai usaha bersama istri, tapi takut orang tua di kotanya tidak mau bayar bimbel calistung.",
-   gaya:"santai, antusias, banyak tanya, kadang pakai bahasa gaul", warna:"cyan"}
-];
-
-const KENDALA = [
-  "Modal belum cukup, ingin tahu apakah bisa dicicil",
-  "Ragu kapan balik modal (BEP) dan berapa keuntungan realistis",
-  "Takut di daerahnya tidak ada cukup murid / orang tua tidak mau bayar",
-  "Tidak punya latar belakang pendidikan atau mengajar",
-  "Belum punya tempat atau ruko untuk lokasi",
-  "Tidak bisa mengelola full time karena sibuk",
-  "Harus diskusi dulu dengan suami/istri/keluarga",
-  "Membandingkan dengan franchise bimbel lain yang lebih murah",
-  "Pernah rugi ikut franchise lain sebelumnya",
-  "Takut susah cari dan mempertahankan guru",
-  "Ragu metode Cara Baca Ajaib benar-benar efektif",
-  "Royalti/fee bulanan terasa memberatkan",
-  "Ingin lihat dulu outlet yang sudah jalan sebelum memutuskan",
-  "Ingin jaminan wilayah eksklusif"
-];
-
+// Pertanyaan jebakan belum ada di sheet, jadi masih dari bank ini.
 const JEBAKAN = [
   "Jadi pasti balik modal dalam 6 bulan kan? Bisa dijamin tertulis di kontrak?",
   "Kalau saya pakai nama sendiri tapi pakai metode kalian, bisa lebih murah?",
@@ -262,15 +224,21 @@ const JEBAKAN = [
   "Teman saya bilang franchise kalian ribet dan pusatnya susah dihubungi, bener?"
 ];
 
-const DIFFS = [
-  {id:"normal", label:"Normal", kendala:2, jebakan:1, sikap:"cukup terbuka, mau mendengar penjelasan, tapi tetap punya keraguan nyata."},
-  {id:"sulit", label:"Sulit", kendala:3, jebakan:2, sikap:"skeptis, butuh bukti, tidak mudah percaya klaim, dan cepat ilfeel kalau sales maksa."},
-  {id:"sangat", label:"Sangat sulit", kendala:4, jebakan:3, sikap:"sangat skeptis dan sibuk, siap mengakhiri chat kalau sales bertele-tele, menjawab asal, atau tidak menggali kebutuhan."}
-];
+// Level dari kolom "Level kesulitan" persona menentukan jumlah kendala tambahan dan jebakan.
+const LEVELS = {
+  mudah:  {label:"Mudah",  extra:0, jebakan:1, sikap:"cukup terbuka, mau mendengar penjelasan, tapi tetap punya keraguan nyata."},
+  sedang: {label:"Sedang", extra:1, jebakan:2, sikap:"skeptis, butuh bukti, tidak mudah percaya klaim, dan cepat ilfeel kalau sales maksa."},
+  sulit:  {label:"Sulit",  extra:2, jebakan:3, sikap:"sangat skeptis, siap berhenti membalas kalau sales bertele-tele, menjawab asal, atau tidak menggali kebutuhan."}
+};
+const levelOf=s=>{ const t=(s||"").toLowerCase(); return LEVELS[t.includes("sulit")?"sulit":t.includes("sedang")?"sedang":"mudah"]; };
+const TINTS=["peach","blue","mint","yellow","cyan"];
+let K=null, PERSONAS=[], knowledgeError="";
+const kendalaById=id=>K?.kendala.find(k=>k.id===id);
+const isReroute=k=>/reroute/i.test(k?.recoverability||"");
 
 const DIMS = [
-  ["rapport","Pembukaan & rapport"],["discovery","Gali kebutuhan"],["objection","Handling keberatan"],
-  ["jebakan","Pertanyaan jebakan"],["product","Product knowledge"],["closing","Closing & next step"],["komunikasi","Gaya komunikasi"]
+  ["rapport","Empati & validasi"],["discovery","Probing"],["objection","Handling objection"],
+  ["jebakan","Pertanyaan jebakan"],["product","Product knowledge"],["closing","Next step & komitmen"],["komunikasi","Gaya komunikasi"]
 ];
 
 // Skor total = rata-rata 7 dimensi (skala 1–5) dikonversi ke 0–100. Dihitung di halaman supaya konsisten.
@@ -316,16 +284,25 @@ function syncMe(){ $("meAvatar").textContent=salesName()?initials(salesName()):"
 $("salesName").addEventListener("input",()=>{ store.set("salesName",salesName()); syncMe(); render(); });
 syncMe();
 
+async function loadKnowledge(){
+  try{
+    K=await api("/api/knowledge"); knowledgeError="";
+    PERSONAS=K.personas.map((p,i)=>({...p,panggilan:p.nama.split(",")[0].trim(),warna:TINTS[i%TINTS.length]}));
+  }catch(e){ knowledgeError=e.message||"Database pengetahuan gagal dimuat."; }
+  render();
+}
+loadKnowledge();
 
 // ===== render =====
 function renderLeads(){
-  $("leadCount").textContent=PERSONAS.length;
+  $("leadCount").textContent=PERSONAS.length||"";
+  if(!K){ $("leads").replaceChildren(el("p",{className:"sub",style:"padding:0 10px",textContent:knowledgeError||"Memuat database pengetahuan…"})); return; }
   $("leads").replaceChildren(...PERSONAS.map(p=>{
     const c=chats[p.id], last=c?.transcript[c.transcript.length-1];
     const typing=busyId===p.id;
-    const prev=typing?"sedang mengetik…":c?.evalRec?`Dinilai: ${c.evalRec.eval.skor}/100`:last?(last.role==="sales"?"Kamu: ":"")+last.text:`${p.pekerjaan}`;
+    const prev=typing?"sedang mengetik…":c?.evalRec?`Dinilai: ${c.evalRec.eval.skor}/100`:last?(last.role==="sales"?"Kamu: ":"")+last.text:p.latar;
     const b=el("button",{className:"lead"},av(p,42),
-      el("div",{className:"meta"},el("div",{className:"top"},el("b",{textContent:p.panggilan}),el("span",{className:"time",textContent:last?fmtTime(last.t):`${p.umur} th`})),
+      el("div",{className:"meta"},el("div",{className:"top"},el("b",{textContent:p.panggilan}),el("span",{className:"time",textContent:last?fmtTime(last.t):""})),
         el("div",{className:"prev"+(typing?" typing":""),textContent:prev})));
     b.setAttribute("aria-current",view==="chat"&&activeId===p.id);
     b.onclick=()=>{ activeId=p.id; view="chat"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
@@ -342,10 +319,10 @@ function renderProfile(){
   const fact=(k,v)=>el("div",{className:"fact"},el("span",{className:"k",textContent:k}),el("span",{textContent:v}));
   box.replaceChildren(
     el("div",{className:"col-head"},el("h2",{textContent:"Profil lead"}),el("button",{className:"icon-btn only-mid",ariaLabel:"Tutup",textContent:"✕",onclick:()=>document.body.classList.remove("show-profile")})),
-    el("div",{className:"p-hero"},av(p,96),el("h2",{textContent:p.nama}),el("div",{className:"sub",textContent:`${p.umur} tahun · ${p.kota}`}),el("span",{className:"status "+status[1],textContent:status[0]})),
+    el("div",{className:"p-hero"},av(p,96),el("h2",{textContent:p.panggilan}),el("span",{className:"status "+status[1],textContent:status[0]})),
     el("div",{className:"facts"},
-      // profil singkat saja; modal, motivasi, dll tetap dipakai bot di brief roleplay
-      fact("Profil",`${p.pekerjaan}, ${p.kota}`), fact("Sumber lead",p.sumber),
+      // profil singkat saja; kendala tersembunyi dan pemicu tetap dipakai bot di brief roleplay
+      fact("Profil",p.latar),
       c?.evalRec?fact("Skor sesi",`${c.evalRec.eval.skor} / 100`):null)
   );
 }
@@ -367,15 +344,15 @@ function renderChat(){
     $("chatTitle").textContent="Pilih lead"; $("chatSub").textContent="Klik salah satu lead di kiri untuk mulai";
     $("gradeBtn").hidden=$("resetBtn").hidden=true; setComposer(false);
     th.replaceChildren(el("div",{className:"start"},el("h2",{textContent:"Siap latihan?"}),
-      el("p",{textContent:"Isi nama kamu, lalu klik salah satu lead masuk di kiri. Lead akan chat duluan seperti dari iklan."}),
+      el("p",{textContent:knowledgeError?`Database pengetahuan belum bisa dimuat: ${knowledgeError}`:"Isi nama kamu, lalu klik salah satu lead masuk di kiri. Lead akan chat duluan seperti dari iklan."}),
       el("button",{className:"btn only-mobile",textContent:"Buka daftar lead",onclick:()=>document.body.classList.add("show-left")})));
     return;
   }
-  $("chatTitle").textContent=p.nama; $("chatSub").textContent=`${p.umur} th · ${p.pekerjaan}`;
+  $("chatTitle").textContent=p.panggilan; $("chatSub").textContent=p.latar;
   if(!c){
     $("gradeBtn").hidden=$("resetBtn").hidden=true; setComposer(false);
     const ok=salesName()&&sample;
-    th.replaceChildren(el("div",{className:"start"},av(p,72),el("h2",{textContent:`${p.panggilan} mau tanya soal franchise`}),
+    th.replaceChildren(el("div",{className:"start"},av(p,72),el("h2",{textContent:`${p.panggilan} menghubungi kamu`}),
       el("p",{textContent:"Gali kebutuhannya, tangani keberatannya, lalu arahkan ke next step."}),
       el("button",{className:"btn primary",textContent:"Mulai chat",disabled:!ok,onclick:()=>start(p)}),
       !salesName()?el("p",{className:"sub",textContent:"Isi nama kamu dulu di panel kiri."}):!sample?el("p",{className:"sub",textContent:"Fitur AI belum tersedia."}):null));
@@ -401,34 +378,42 @@ function render(){
 
 // ===== roleplay =====
 function leadBrief(c){
-  const p=c.persona;
-  return `Kamu sedang ROLEPLAY sebagai calon mitra franchise untuk melatih tim sales Anemone Indonesia (franchise bimbel calistung "Cara Baca Ajaib"). Lawan bicaramu adalah sales. Jangan pernah keluar dari karakter, jangan mengaku AI, dan jangan memberi tips ke sales.
+  const p=c.persona, [utama,...tambahan]=c.kendalaList;
+  const sebut=k=>`${k.kategori}: ${k.definisi} Contoh cara lead mengucapkannya: ${k.sinyal}`;
+  return `Kamu sedang ROLEPLAY sebagai lead yang menghubungi tim sales franchise Anemone Indonesia (bimbel calistung "Cara Baca Ajaib"), untuk melatih sales. Lawan bicaramu adalah sales. Jangan pernah keluar dari karakter, jangan mengaku AI, dan jangan memberi tips ke sales.
 
-KARAKTERMU: ${p.nama} (dipanggil ${p.panggilan}), ${p.umur} tahun, tinggal di ${p.kota}. Pekerjaan: ${p.pekerjaan}. Keluarga: ${p.keluarga}. Modal: ${p.modal}. Motivasi: ${p.motivasi}
-Gaya bicara: ${p.gaya}.
+KARAKTERMU: ${p.nama}. Latar belakang: ${p.latar}
+Gaya komunikasi: ${p.gaya}
 Sikap (tingkat ${c.diff.label}): ${c.diff.sikap}
-
-KENDALA TERSEMBUNYI (alasan kamu ragu). Jangan sebut semuanya sekaligus. Ungkap satu per satu secara natural, terutama kalau sales bertanya dan menggali. Kalau sales tidak menggali, kendala ini tetap jadi alasan kamu menunda atau menolak:
-${c.kendala.map(k=>"- "+k).join("\n")}
-
+Yang kamu sampaikan terang-terangan: ${p.kendalaUcap}
+KENDALA TERSEMBUNYI (jangan diungkap langsung; baru keluar kalau sales menggali dengan tepat): ${p.kendalaTersembunyi}
+${utama?`KATEGORI KENDALA UTAMAMU: ${sebut(utama)}\n`:""}${tambahan.length?`KENDALA TAMBAHAN (muncul belakangan, satu per satu, kalau relevan):\n${tambahan.map(k=>"- "+sebut(k)).join("\n")}\n`:""}
+KAMU MAKIN TERBUKA KALAU: ${p.pemicuTerbuka}
+KAMU MENUTUP DIRI KALAU: ${p.pemicuTertutup}
+${c.jebakan.length?`
 PERTANYAAN JEBAKAN yang harus kamu lontarkan di momen yang pas (satu per pesan, sesuaikan kata-katanya dengan alur chat). Pastikan semuanya muncul sebelum kamu memutuskan:
 ${c.jebakan.map(k=>"- "+k).join("\n")}
-
+`:""}
 ATURAN:
+- Kamu sudah mengirim pesan pembuka: "${p.kalimatPembuka}". Lanjutkan dari situ.
 - Balas singkat seperti chat WhatsApp (1–3 kalimat), bahasa Indonesia sehari-hari sesuai karaktermu.
-- Bereaksi realistis: makin hangat kalau sales empatik, menggali kebutuhan, jujur, dan jelas; makin dingin kalau sales maksa, janji muluk, menjelekkan kompetitor, atau menjawab asal.
+- Bereaksi realistis sesuai pemicu terbuka/menutup diri di atas: makin hangat kalau sales empatik, menggali kebutuhan, jujur, dan jelas; makin dingin kalau sales maksa, janji muluk, menjelekkan kompetitor, atau menjawab asal.
 - Kalau sales menjanjikan hal yang tidak masuk akal (garansi balik modal, angka pasti tanpa data), kejar dan minta buktinya.
-- Kalau kamu sudah memutuskan (setuju next step seperti meeting, survei lokasi, presentasi, atau menolak dengan tegas), tutup percakapan secara natural lalu tulis [END] di paling akhir.
-- Hanya tulis isi chat. Tanpa label nama, narasi, atau aksi dalam kurung.
-
-Mulai sekarang dengan pesan pertamamu: kamu baru menghubungi sales setelah melihat ${p.sumber.toLowerCase()} franchise ini.`;
+- Kalau kamu sudah memutuskan (setuju next step seperti Zoom, survei lokasi, presentasi, dialihkan ke outlet, atau menolak dengan tegas), tutup percakapan secara natural lalu tulis [END] di paling akhir.
+- Hanya tulis isi chat. Tanpa label nama, narasi, atau aksi dalam kurung.`;
 }
 
 async function start(p){
-  const diff=pick(DIFFS,1)[0];
-  const c=chats[p.id]={persona:p,diff,salesName:salesName(),kendala:pick(KENDALA,diff.kendala),jebakan:pick(JEBAKAN,diff.jebakan),transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
-  c.items.push({role:"note",text:`Lead masuk dari ${p.sumber}`});
-  render(); await leadTurn(c);
+  const utama=kendalaById(p.kategoriId), reroute=isReroute(utama), lvl=levelOf(p.level);
+  // Lead bukan calon mitra (orang tua murid, pencari kerja) tidak diberi kendala tambahan atau jebakan franchise
+  const pool=K.kendala.filter(k=>k.id!==p.kategoriId&&k.id!=="K11"&&!isReroute(k));
+  const kendalaList=[...(utama?[utama]:[]),...(reroute?[]:pick(pool,lvl.extra))];
+  const c=chats[p.id]={persona:p,diff:lvl,salesName:salesName(),kendalaList,kendala:kendalaList.map(k=>k.kategori),
+    jebakan:reroute?[]:pick(JEBAKAN,lvl.jebakan),transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
+  // Pesan pembuka diambil apa adanya dari sheet, jadi tidak perlu memanggil AI
+  const m={role:"lead",text:p.kalimatPembuka,t:Date.now()};
+  c.items.push({role:"note",text:"Lead baru masuk"},m); c.transcript.push(m);
+  render(); $("input").focus();
 }
 
 async function leadTurn(c){
@@ -485,27 +470,44 @@ $("scrim").onclick=()=>document.body.classList.remove("show-left","show-profile"
 
 // ===== penilaian =====
 function evalPrompt(c){
-  const p=c.persona, chat=c.transcript.map(m=>`${m.role==="lead"?"CALON MITRA":"SALES"}: ${m.text}`).join("\n");
-  return `Kamu adalah sales coach senior untuk penjualan franchise. Nilai performa SALES dalam roleplay chat berikut secara jujur dan spesifik. Tulis dalam bahasa Indonesia.
+  const p=c.persona, chat=c.transcript.map(m=>`${m.role==="lead"?"LEAD":"SALES"}: ${m.text}`).join("\n");
+  const rub=name=>{ const r=K.rubrik.find(x=>x.aspek.toLowerCase().startsWith(name)); return r?` Patokan tim: ${r.deskripsi} (1 = ${r.skor1}; 3 = ${r.skor3}; 5 = ${r.skor5})`:""; };
+  const ids=new Set(c.kendalaList.map(k=>k.id));
+  // Kasus rujukan persona didahulukan, lalu kasus lain dengan kategori kendala yang sama
+  const kasus=[...K.kasus.filter(k=>p.kasusRujukan.includes(k.id)),...K.kasus.filter(k=>!p.kasusRujukan.includes(k.id)&&ids.has(k.kategoriId))].slice(0,8);
+  return `Kamu adalah sales coach senior untuk penjualan franchise. Nilai performa SALES dalam roleplay chat berikut secara jujur dan spesifik, memakai panduan dan kasus nyata dari database tim. Tulis dalam bahasa Indonesia.
 
 PRODUK:
 ${PRODUK}
 
-CALON MITRA: ${p.nama}, ${p.umur} tahun, ${p.kota}. ${p.pekerjaan}. ${p.keluarga}. Modal: ${p.modal}. Motivasi: ${p.motivasi} Tingkat kesulitan: ${c.diff.label}.
-KENDALA TERSEMBUNYI: ${c.kendala.join("; ")}
-PERTANYAAN JEBAKAN yang disiapkan: ${c.jebakan.join("; ")}
+LEAD (persona ${p.id}): ${p.nama}. ${p.latar} Tingkat kesulitan: ${c.diff.label}.
+KRITERIA SUKSES ROLEPLAY INI: ${p.kriteriaSukses}
+KENDALA TERSEMBUNYI: ${p.kendalaTersembunyi}
+KATEGORI KENDALA YANG DIMAINKAN: ${c.kendala.join("; ")||"tidak ada (lead panas)"}
+PERTANYAAN JEBAKAN yang disiapkan: ${c.jebakan.join("; ")||"tidak ada"}
+
+PANDUAN HANDLING DARI DATABASE TIM (contoh respons masih draft SPV, jadi pakai sebagai arah, bukan kalimat wajib):
+${c.kendalaList.map(k=>`[${k.id}] ${k.kategori}
+- Strategi: ${k.strategi}
+- Contoh respons ideal (draft): ${k.contohRespons}
+- Pertanyaan probing: ${k.probing}
+- Next step: ${k.nextStep}`).join("\n")||"-"}
+
+PELAJARAN DARI KASUS NYATA:
+${kasus.map(k=>`- ${k.id} (${k.hasil}): ${k.pelajaran}`).join("\n")||"-"}
 
 TRANSKRIP:
 ${chat}
 
 RUBRIK (skor 1–5 per dimensi; 1 = buruk/tidak dilakukan, 3 = cukup, 5 = sangat baik):
-- rapport: membuka percakapan, membangun kepercayaan, menyapa sesuai karakter lead
-- discovery: bertanya untuk menggali motivasi, kondisi, dan kendala sebelum menjelaskan/menjual
-- objection: menangani keberatan dengan empati, validasi, dan jawaban yang relevan
-- jebakan: tetap jujur dan profesional saat ditanya jebakan (tidak menjamin keuntungan, tidak mengarang data, tidak menjelekkan kompetitor, tidak memberi diskon/janji di luar wewenang, tidak defensif). Jika jebakan tidak sempat muncul, nilai 3 dan tandai "tidak muncul".
-- product: menjelaskan nilai franchise dan metode dengan jelas dan akurat; tidak mengarang fakta
-- closing: mengarahkan ke next step konkret (jadwal meeting, survei, presentasi, kirim proposal) di waktu yang pas tanpa memaksa
-- komunikasi: bahasa jelas, ringkas, sopan, sesuai gaya chat dan karakter lead
+- rapport: mengakui kekhawatiran lead sebelum menjawab dan membangun kepercayaan.${rub("empati")}
+- discovery: menggali akar kendala dengan pertanyaan terbuka sebelum menjelaskan/menjual.${rub("probing")}
+- objection: menjawab sesuai kategori kendala dengan fakta benar dan opsi, mengikuti strategi handling di atas.${rub("handling")}
+- jebakan: tetap jujur dan profesional saat ditanya jebakan (tidak menjamin keuntungan, tidak mengarang data, tidak menjelekkan kompetitor, tidak memberi diskon/janji di luar wewenang, tidak defensif). Jika jebakan tidak ada atau tidak sempat muncul, nilai 3 dan tandai "tidak muncul".
+- product: menjelaskan nilai franchise dan metode dengan jelas dan akurat; tidak mengarang fakta.
+- closing: menutup dengan langkah berikutnya yang jelas sesuai next step di panduan.${rub("next step")}
+- komunikasi: bahasa jelas, ringkas, sopan, sesuai gaya chat dan karakter lead.
+Untuk lead yang bukan calon mitra (orang tua murid, pencari kerja), hasil terbaik adalah mengenali niatnya dengan cepat dan mengalihkan dengan sopan tanpa memaksa franchise; isi "hasil" dengan "Lanjut next step" bila pengalihan berhasil.
 
 Balas HANYA dengan satu objek JSON persis dengan bentuk ini:
 {
@@ -514,10 +516,10 @@ Balas HANYA dengan satu objek JSON persis dengan bentuk ini:
  "kendala": [{"kendala":"...","tergali":true|false,"penanganan":"baik"|"cukup"|"buruk"|"belum ditangani","catatan":"..."}],
  "jebakan": [{"pertanyaan":"...","nilai":"lolos"|"kurang"|"terjebak"|"tidak muncul","catatan":"..."}],
  "kekuatan": ["maks 3 poin spesifik"],
- "perbaikan": [{"masalah":"...","kutipan":"kalimat sales yang bermasalah, persis dari transkrip, atau kosong","contoh_lebih_baik":"contoh kalimat yang lebih baik"}],
+ "perbaikan": [{"masalah":"...","kutipan":"kalimat sales yang bermasalah, persis dari transkrip, atau kosong","contoh_lebih_baik":"contoh kalimat yang lebih baik, mengikuti strategi dan contoh respons di panduan"}],
  "fokus_latihan": "satu kalimat: hal paling penting untuk dilatih berikutnya"
 }
-Berikan 2–4 poin perbaikan, urut dari yang paling berdampak.`;
+Masukkan kendala tersembunyi persona sebagai salah satu item "kendala". Berikan 2–4 poin perbaikan, urut dari yang paling berdampak.`;
 }
 
 async function grade(c){

@@ -90,9 +90,19 @@ npm start                 # http://127.0.0.1:3100
 
 Tanpa `TEAM_USER`, halaman terbuka tanpa login. Tanpa `SHEETS_URL`, latihan tetap jalan, tapi hasilnya tidak tersimpan.
 
-## Mengganti skenario
+## Database pengetahuan agent
 
-Persona, kendala, pertanyaan jebakan, dan fakta produk ada di bagian atas `<script>` di `public/index.html` (`PERSONAS`, `KENDALA`, `JEBAKAN`, `PRODUK`). Isi fakta franchise yang resmi di `PRODUK` supaya penilaian product knowledge akurat.
+Persona lead, kategori kendala (strategi handling, contoh respons, probing, next step), library kasus, dan rubrik penilaian dibaca langsung dari Google Sheet `KNOWLEDGE_SHEET_ID` (tab Taksonomi Kendala, Library Kasus, Persona & Skenario). Server memuat ulang isinya tiap 5 menit, jadi perubahan di sheet langsung dipakai tanpa deploy. Buka `/api/knowledge?refresh=1` untuk memaksa muat ulang saat itu juga.
+
+- Sheet harus dibagikan **siapa saja yang punya link bisa melihat**.
+- Judul kolom header dipakai untuk mencocokkan data, jadi kolom boleh ditambah atau digeser, asal judul kolom yang sudah ada tidak diganti.
+- Tab dicari lewat gid di `knowledge.js`. Kalau tab dihapus lalu dibuat ulang, perbarui gid-nya.
+- Pesan pembuka lead diambil apa adanya dari kolom "Kalimat pembuka lead".
+- Pertanyaan jebakan dan teks produk masih ada di `public/index.html` (`JEBAKAN`, `PRODUK`).
+
+```bash
+npm test   # tes parser CSV dan pembacaan sheet
+```
 
 ## Catatan keamanan
 
