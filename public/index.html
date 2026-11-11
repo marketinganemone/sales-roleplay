@@ -61,7 +61,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .lead .prev{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lead .prev.typing{color:var(--accent)}
 .left-foot{padding:12px 18px;border-top:1px solid var(--line)}
+.left-foot{display:flex;flex-direction:column;gap:8px}
 .left-foot .btn{width:100%}
+.who-am-i{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.link-btn{border:0;background:none;color:var(--accent);font:600 12.5px var(--f-body);cursor:pointer;padding:4px 0}
 /* tengah */
 #center{background:var(--pane)}
 #center .col-head{border-bottom:1px solid var(--line);background:var(--pane)}
@@ -169,7 +172,7 @@ body{margin:0}
     </div>
     <div class="label"><span>Leads masuk</span><span id="leadCount"></span></div>
     <div class="leads" id="leads"></div>
-    <div class="left-foot"><button class="btn" id="reportBtn" hidden>Lihat report tim</button></div>
+    <div class="left-foot"><button class="btn" id="reportBtn" hidden>Lihat report tim</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
   </aside>
 
   <!-- TENGAH: chat -->
@@ -264,6 +267,7 @@ const av=(p,size)=>el("div",{className:"avatar",textContent:initials(p.nama),sty
 async function api(path,body){
   const r=await fetch(path,body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{});
   const j=await r.json().catch(()=>({}));
+  if(r.status===401){ location.href="/login"; throw {code:"login_required"}; }
   if(!r.ok) throw {code:j.code||"error",message:j.error||"Request gagal"};
   return j;
 }
@@ -294,7 +298,8 @@ async function loadKnowledge(){
 loadKnowledge();
 // Tombol report tim hanya muncul untuk akun SPV (server juga menolak akun sales)
 let isSpv=false;
-api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=!isSpv; }).catch(()=>{});
+api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=!isSpv; $("roleLabel").textContent=isSpv?"Masuk sebagai SPV":"Masuk sebagai tim sales"; }).catch(()=>{});
+$("logoutBtn").onclick=async()=>{ try{ await fetch("/api/logout",{method:"POST"}); }catch{} location.href="/login"; };
 
 // ===== render =====
 function renderLeads(){
@@ -432,6 +437,7 @@ async function leadTurn(c){
   const show=raw=>raw.replace(/\[END\]/gi,"").replace(/\[[A-Z]*$/,"").trim();
   try{
     const r=await fetch("/api/claude",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages:msgs,mode:"chat"})});
+    if(r.status===401){ location.href="/login"; throw {code:"login_required"}; }
     if(!r.ok){ const j=await r.json().catch(()=>({})); throw {code:j.code}; }
     const reader=r.body.getReader(), dec=new TextDecoder(); let raw="";
     for(;;){

@@ -2,28 +2,51 @@
 // dan menyimpan/membaca report di Google Sheets (lewat Apps Script web app).
 import http from "node:http";
 import { readFile } from "node:fs/promises";
-import { timingSafeEqual } from "node:crypto";
+import { timingSafeEqual, createHmac, randomBytes } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { fetchKnowledge } from "./knowledge.js";
 
-const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
+const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SESSION_SECRET, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic(); // membaca ANTHROPIC_API_KEY dari environment
 const INDEX = await readFile(new URL("./public/index.html", import.meta.url));
+const LOGIN = await readFile(new URL("./public/login.html", import.meta.url));
 
-// Dua akun basic auth: tim sales (latihan saja) dan SPV (latihan + report tim).
-// Tanpa akun sama sekali (mis. saat coba di laptop) halaman terbuka dengan akses SPV.
+// Login lewat halaman /login. Sesi disimpan di cookie bertanda tangan HMAC (tanpa database).
+// Kunci tanda tangan ikut memuat password, jadi mengganti password otomatis mengeluarkan semua sesi lama.
 const ACCOUNTS = [[TEAM_USER, TEAM_PASS, "sales"], [SPV_USER, SPV_PASS, "spv"]].filter(([u, p]) => u && p);
+// shortcut: tanpa SESSION_SECRET kunci dibuat acak saat start, jadi semua orang harus login ulang tiap restart; setel SESSION_SECRET di .env
+const SIGN_KEY = `${SESSION_SECRET || randomBytes(32).toString("hex")}|${TEAM_PASS}|${SPV_PASS}`;
+const SESSION_MS = 7 * 24 * 3600_000;
+const safeEqual = (a, b) => { const x = Buffer.from(String(a ?? "")), y = Buffer.from(String(b ?? "")); return x.length === y.length && timingSafeEqual(x, y); };
+const sign = (v) => createHmac("sha256", SIGN_KEY).update(v).digest("base64url");
+
+function checkLogin(user, pass) {
+  for (const [u, p, role] of ACCOUNTS) if (safeEqual(user, u) && safeEqual(pass, p)) return role;
+  return null;
+}
+function sessionCookie(req, role) {
+  const v = `${role}.${Date.now() + SESSION_MS}`;
+  const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+  return `sid=${v}.${sign(v)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MS / 1000}${secure}`;
+}
+// Tanpa akun sama sekali (mis. saat coba di laptop) aplikasi terbuka dengan akses SPV.
 function roleOf(req) {
   if (!ACCOUNTS.length) return "spv";
-  const [scheme, b64] = (req.headers.authorization || "").split(" ");
-  if (scheme !== "Basic" || !b64) return null;
-  const got = Buffer.from(Buffer.from(b64, "base64").toString());
-  for (const [u, p, role] of ACCOUNTS) {
-    const want = Buffer.from(`${u}:${p}`);
-    if (got.length === want.length && timingSafeEqual(got, want)) return role;
-  }
-  return null;
+  const m = (req.headers.cookie || "").match(/(?:^|;\s*)sid=([^;]+)/);
+  if (!m) return null;
+  const [role, exp, sig] = m[1].split(".");
+  if (!sig || !safeEqual(sig, sign(`${role}.${exp}`)) || Date.now() > Number(exp)) return null;
+  return role === "spv" || role === "sales" ? role : null;
+}
+
+// Batasi tebak password: maksimal 10 gagal per IP per 15 menit.
+const attempts = new Map();
+const clientIp = (req) => (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket.remoteAddress;
+function blocked(ip) { const a = attempts.get(ip); return a && a.n >= 10 && Date.now() < a.until; }
+function failedLogin(ip) {
+  const a = attempts.get(ip), now = Date.now();
+  if (!a || now > a.until) attempts.set(ip, { n: 1, until: now + 15 * 60_000 }); else a.n++;
 }
 
 function sendJson(res, status, body) {
@@ -116,18 +139,38 @@ async function sheets(action, data) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const role = roleOf(req);
-  if (!role) {
-    res.writeHead(401, { "www-authenticate": 'Basic realm="Latihan Sales", charset="UTF-8"' });
-    return res.end("Login diperlukan");
-  }
   const { pathname } = new URL(req.url, "http://x");
+  const role = roleOf(req);
   try {
+    if (req.method === "GET" && pathname === "/healthz") return sendJson(res, 200, { ok: true });
+    if (req.method === "GET" && pathname === "/login") {
+      if (role) { res.writeHead(302, { location: "/" }); return res.end(); }
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return res.end(LOGIN);
+    }
+    if (req.method === "POST" && pathname === "/api/login") {
+      const ip = clientIp(req);
+      if (blocked(ip)) return sendJson(res, 429, { code: "rate_limited", error: "Terlalu banyak percobaan. Coba lagi 15 menit lagi." });
+      const { username, password } = await readBody(req, 10_000);
+      const r = checkLogin(username, password);
+      if (!r) { failedLogin(ip); return sendJson(res, 401, { code: "invalid_login", error: "Username atau password salah" }); }
+      attempts.delete(ip);
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "set-cookie": sessionCookie(req, r) });
+      return res.end(JSON.stringify({ role: r }));
+    }
+    if (req.method === "POST" && pathname === "/api/logout") {
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "set-cookie": "sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" });
+      return res.end("{}");
+    }
+    if (!role) {
+      if (pathname.startsWith("/api/")) return sendJson(res, 401, { code: "login_required", error: "Silakan login dulu" });
+      res.writeHead(302, { location: "/login" });
+      return res.end();
+    }
     if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(INDEX);
     }
-    if (req.method === "GET" && pathname === "/healthz") return sendJson(res, 200, { ok: true });
     if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role });
     // Report tim dan ringkasan coaching hanya untuk SPV
     if ((pathname === "/api/data" || pathname === "/api/coaching") && role !== "spv")

@@ -106,7 +106,7 @@ npm test   # tes parser CSV dan pembacaan sheet
 
 ## Catatan keamanan
 
-- Ada dua login: `TEAM_USER`/`TEAM_PASS` untuk tim sales (hanya latihan) dan `SPV_USER`/`SPV_PASS` untuk SPV (latihan, Report Tim, ringkasan coaching). Server menolak akun sales yang membuka report (403), dan tombol report disembunyikan untuk mereka.
+- Login lewat halaman `/login` (username + password). Ada dua akun: `TEAM_USER`/`TEAM_PASS` untuk tim sales (hanya latihan chat) dan `SPV_USER`/`SPV_PASS` untuk SPV (latihan, Report Tim, ringkasan coaching). Server menolak akun sales yang membuka report (403), dan tombol report disembunyikan untuk mereka.
+- Sesi disimpan di cookie HttpOnly bertanda tangan, berlaku 7 hari. Mengganti password mana pun otomatis mengeluarkan semua sesi lama. Login gagal dibatasi 10 kali per IP per 15 menit.
 - Ganti password kalau ada anggota tim yang keluar, lalu jalankan `sudo docker compose up -d --force-recreate`.
-- Browser menyimpan login basic auth. Untuk pindah akun di laptop yang sama, buka jendela Incognito.
 - Prompt disusun di browser, jadi siapa pun yang punya login tim bisa memakai endpoint `/api/claude` untuk hal lain. Pantau pemakaian di Anthropic Console dan pasang spend limit di sana.
