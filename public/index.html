@@ -169,7 +169,7 @@ body{margin:0}
     </div>
     <div class="label"><span>Leads masuk</span><span id="leadCount"></span></div>
     <div class="leads" id="leads"></div>
-    <div class="left-foot"><button class="btn" id="reportBtn">Lihat report tim</button></div>
+    <div class="left-foot"><button class="btn" id="reportBtn" hidden>Lihat report tim</button></div>
   </aside>
 
   <!-- TENGAH: chat -->
@@ -292,6 +292,9 @@ async function loadKnowledge(){
   render();
 }
 loadKnowledge();
+// Tombol report tim hanya muncul untuk akun SPV (server juga menolak akun sales)
+let isSpv=false;
+api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=!isSpv; }).catch(()=>{});
 
 // ===== render =====
 function renderLeads(){
@@ -305,7 +308,7 @@ function renderLeads(){
       el("div",{className:"meta"},el("div",{className:"top"},el("b",{textContent:p.panggilan}),el("span",{className:"time",textContent:last?fmtTime(last.t):""})),
         el("div",{className:"prev"+(typing?" typing":""),textContent:prev})));
     b.setAttribute("aria-current",view==="chat"&&activeId===p.id);
-    b.onclick=()=>{ activeId=p.id; view="chat"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
+    b.onclick=()=>{ activeId=p.id; view="chat"; document.body.classList.remove("show-left"); render(); };
     return b;
   }));
 }
@@ -463,7 +466,7 @@ $("input").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.p
 $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.style.height=Math.min(150,e.target.scrollHeight)+"px"; });
 $("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; c.ended=true; grade(c); };
 $("resetBtn").onclick=()=>{ if(busyId) return; delete chats[activeId]; render(); };
-$("reportBtn").onclick=()=>{ view=view==="report"?"chat":"report"; document.body.classList.remove("show-left"); render(); };
+$("reportBtn").onclick=()=>{ if(!isSpv) return; view=view==="report"?"chat":"report"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
 $("openLeft").onclick=()=>document.body.classList.add("show-left");
 $("openProfile").onclick=()=>document.body.classList.add("show-profile");
 $("scrim").onclick=()=>document.body.classList.remove("show-left","show-profile");
@@ -532,7 +535,7 @@ async function grade(c){
       kendala:c.kendala,jebakan:c.jebakan,transcript:c.transcript.map(({role,text})=>({role,text})),eval:ev,createdAt:Date.now()};
     c.evalRec=rec; c.items.push({role:"eval",rec});
     if(db){
-      try{ await api("/api/sessions",rec); c.items.push({role:"note",text:"Hasil tersimpan ke report tim."}); loadData(); }
+      try{ await api("/api/sessions",rec); c.items.push({role:"note",text:"Hasil tersimpan ke report tim."}); if(isSpv) loadData(); }
       catch(e){ c.items.push({role:"note",text:"Hasil gagal disimpan ke spreadsheet. Hubungi admin."}); }
     }else c.items.push({role:"note",text:"Hasil tidak tersimpan karena kamu belum login."});
   }catch(e){

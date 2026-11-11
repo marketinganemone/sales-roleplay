@@ -6,19 +6,24 @@ import { timingSafeEqual } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { fetchKnowledge } from "./knowledge.js";
 
-const { PORT = "3000", TEAM_USER, TEAM_PASS, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
+const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic(); // membaca ANTHROPIC_API_KEY dari environment
 const INDEX = await readFile(new URL("./public/index.html", import.meta.url));
 
-// Basic auth satu akun tim. Tanpa TEAM_USER (mis. saat coba di laptop) halaman terbuka.
-function authorized(req) {
-  if (!TEAM_USER) return true;
+// Dua akun basic auth: tim sales (latihan saja) dan SPV (latihan + report tim).
+// Tanpa akun sama sekali (mis. saat coba di laptop) halaman terbuka dengan akses SPV.
+const ACCOUNTS = [[TEAM_USER, TEAM_PASS, "sales"], [SPV_USER, SPV_PASS, "spv"]].filter(([u, p]) => u && p);
+function roleOf(req) {
+  if (!ACCOUNTS.length) return "spv";
   const [scheme, b64] = (req.headers.authorization || "").split(" ");
-  if (scheme !== "Basic" || !b64) return false;
+  if (scheme !== "Basic" || !b64) return null;
   const got = Buffer.from(Buffer.from(b64, "base64").toString());
-  const want = Buffer.from(`${TEAM_USER}:${TEAM_PASS}`);
-  return got.length === want.length && timingSafeEqual(got, want);
+  for (const [u, p, role] of ACCOUNTS) {
+    const want = Buffer.from(`${u}:${p}`);
+    if (got.length === want.length && timingSafeEqual(got, want)) return role;
+  }
+  return null;
 }
 
 function sendJson(res, status, body) {
@@ -111,7 +116,8 @@ async function sheets(action, data) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (!authorized(req)) {
+  const role = roleOf(req);
+  if (!role) {
     res.writeHead(401, { "www-authenticate": 'Basic realm="Latihan Sales", charset="UTF-8"' });
     return res.end("Login diperlukan");
   }
@@ -122,6 +128,10 @@ const server = http.createServer(async (req, res) => {
       return res.end(INDEX);
     }
     if (req.method === "GET" && pathname === "/healthz") return sendJson(res, 200, { ok: true });
+    if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role });
+    // Report tim dan ringkasan coaching hanya untuk SPV
+    if ((pathname === "/api/data" || pathname === "/api/coaching") && role !== "spv")
+      return sendJson(res, 403, { code: "forbidden", error: "Report tim hanya untuk SPV" });
 
     if (req.method === "POST" && pathname === "/api/claude") {
       const { messages, mode } = await readBody(req);
