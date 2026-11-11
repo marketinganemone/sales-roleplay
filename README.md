@@ -20,11 +20,20 @@ Model: `claude-opus-5-5`. Chat roleplay memakai effort `low` supaya cepat, penil
 
 1. Buka Google Sheet "Report Latihan Sales" (atau buat baru).
 2. Buka **Extensions → Apps Script**, hapus isi `Code.gs`, lalu tempel isi `apps-script/Code.gs`.
-3. Buka **Project Settings → Script Properties → Add property**. Nama: `SECRET`. Nilai: sama dengan `SHEETS_SECRET` di `.env`.
-4. Klik **Deploy → New deployment → Web app**.
+3. Klik **Deploy → New deployment → Web app**.
    - Execute as: **Me**
-   - Who has access: **Anyone** (data tetap aman karena tiap request wajib membawa `SECRET`)
-5. Izinkan akses, lalu salin URL yang berakhiran `/exec`. URL ini jadi nilai `SHEETS_URL` di `.env`.
+   - Who has access: **Anyone** (data tetap aman karena tiap request wajib membawa secret)
+4. Izinkan akses, lalu salin URL yang berakhiran `/exec`. URL ini jadi nilai `SHEETS_URL` di `.env`.
+5. Buat secret sekali saja dari server (secret langsung masuk ke `.env` tanpa tampil di layar):
+
+```bash
+cd /opt/sales-roleplay
+S=$(curl -sL -X POST -d '{"action":"init"}' "$(grep ^SHEETS_URL= .env | cut -d= -f2-)" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])') \
+  && grep -v '^SHEETS_SECRET=' .env > .env.tmp && echo "SHEETS_SECRET=$S" >> .env.tmp && mv .env.tmp .env && chmod 600 .env \
+  && sudo docker compose up -d --force-recreate
+```
+
+Kalau secret perlu diganti, hapus property `SECRET` di **Project Settings → Script Properties**, lalu jalankan perintah di atas lagi.
 
 Sheet `Sesi` dan `Coaching` dibuat otomatis saat data pertama masuk. Kolom terakhir (`Data (JSON)`) dipakai aplikasi, jadi jangan diedit. Kolom lainnya bebas dipakai untuk filter atau pivot.
 

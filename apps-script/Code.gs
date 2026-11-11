@@ -9,7 +9,15 @@ const CELL_LIMIT = 49000; // batas Google Sheets 50.000 karakter per sel
 function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents);
-    const secret = PropertiesService.getScriptProperties().getProperty('SECRET');
+    const props = PropertiesService.getScriptProperties();
+    const secret = props.getProperty('SECRET');
+    // Panggilan pertama setelah deploy membuat secret sekali saja; simpan hasilnya sebagai SHEETS_SECRET di server.
+    if (req.action === 'init') {
+      if (secret) return out({ ok: false, error: 'already initialized' });
+      const s = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+      props.setProperty('SECRET', s);
+      return out({ ok: true, secret: s });
+    }
     if (!secret || req.secret !== secret) return out({ ok: false, error: 'unauthorized' });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     if (req.action === 'list') return out(Object.assign({ ok: true }, list(ss)));
