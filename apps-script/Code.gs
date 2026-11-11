@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc  izin Google dibatasi ke spreadsheet ini saja */
 // Tempel di Google Sheet: Extensions > Apps Script. Lihat README bagian "Google Sheets".
 // Sheet "Sesi" = satu baris per sesi roleplay, sheet "Coaching" = ringkasan per sales.
 
