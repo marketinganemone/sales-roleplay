@@ -11,12 +11,12 @@ import { fetchKnowledge } from "./knowledge.js";
 import { weaknessProfile } from "./weakness.js";
 import { AccountStore } from "./accounts.js";
 import { weeklyReport, keyOf } from "./weekly.js";
-import { PhoneQuota } from "./phone.js";
+import { PhoneQuota, voiceProfile, pickVoice } from "./phone.js";
 import { totalScore, sessionKey, validCorrection, withCorrections, calibrationList } from "./corrections.js";
 
 const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SESSION_SECRET, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID,
   ELEVENLABS_API_KEY, ELEVENLABS_MODEL = "eleven_flash_v2_5",
-  // Suara bawaan ElevenLabs (Sarah, Brian); ganti dengan ID suara berbahasa Indonesia dari Voice Library kalau ada
+  // Cadangan kalau daftar suara akun gagal dibaca (Sarah, Brian)
   ELEVENLABS_VOICE_F = "EXAVITQu4vr4xnSDxMaL", ELEVENLABS_VOICE_M = "nPczCjzI2devNBz1zQrb" } = process.env;
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic(); // membaca ANTHROPIC_API_KEY dari environment
@@ -32,6 +32,17 @@ const store = new AccountStore(join(DATA_DIR, "accounts.json"), [TEAM_USER, SPV_
 // Koreksi SPV atas penilaian AI, disimpan di file (Sheets tidak diubah); key = salesKey-createdAt
 const CORR_FILE = join(DATA_DIR, "corrections.json");
 const phone = new PhoneQuota(join(DATA_DIR, "phone.json"));
+// Daftar suara akun ElevenLabs (termasuk yang ditambahkan dari Voice Library), disimpan 1 jam
+let voices = [], voicesAt = 0;
+async function getVoices() {
+  if (Date.now() - voicesAt < 3600_000) return voices;
+  try {
+    const r = await fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": ELEVENLABS_API_KEY } });
+    if (r.ok) voices = (await r.json()).voices || [];
+  } catch (err) { console.error("Daftar suara gagal dibaca:", err.message); }
+  voicesAt = Date.now();
+  return voices;
+}
 let corrections = {};
 try { corrections = JSON.parse(readFileSync(CORR_FILE, "utf8")); } catch { /* belum ada koreksi */ }
 function saveCorrections() {
@@ -335,14 +346,17 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/tts") {
-      const { token, text, voice, name } = await readBody(req, 20_000);
+      const { token, text, persona, name } = await readBody(req, 20_000);
       const t = typeof text === "string" ? text.trim() : "";
       if (!ELEVENLABS_API_KEY) return sendJson(res, 503, { code: "disabled", error: "Suara belum diaktifkan" });
       if (!t || t.length > 1000 || !phone.charge(String(token || ""), keyOf(nameFor(who, String(name || ""))), t.length, Date.now()))
         return sendJson(res, 403, { code: "tts_denied", error: "Batas suara panggilan ini habis" });
-      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice === "m" ? ELEVENLABS_VOICE_M : ELEVENLABS_VOICE_F}?output_format=mp3_44100_64`, {
+      const p = Object.fromEntries(["id", "panggilan", "latar", "gaya", "kelamin"].map((k) => [k, String(persona?.[k] ?? "").slice(0, 400)]));
+      const prof = voiceProfile(p);
+      const voiceId = pickVoice(await getVoices(), prof, p.id || p.panggilan) || (prof.gender === "m" ? ELEVENLABS_VOICE_M : ELEVENLABS_VOICE_F);
+      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`, {
         method: "POST", headers: { "xi-api-key": ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
-        body: JSON.stringify({ text: t, model_id: ELEVENLABS_MODEL, language_code: "id" }),
+        body: JSON.stringify({ text: t, model_id: ELEVENLABS_MODEL, language_code: "id", voice_settings: { speed: prof.speed } }),
       });
       if (!r.ok) { console.error("ElevenLabs gagal:", r.status, (await r.text()).slice(0, 300)); return sendJson(res, 502, { code: "tts_failed", error: "Suara gagal dibuat" }); }
       res.writeHead(200, { "content-type": "audio/mpeg", "cache-control": "no-store" });

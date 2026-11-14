@@ -31,3 +31,23 @@ test("batas karakter suara per panggilan dan token milik sales itu saja", () => 
   assert.equal(q.charge("palsu", "dewi", 1, NOW), false);
   assert.equal(q.charge(t, "dewi", 1, NOW + 2 * 3600_000), false, "kedaluwarsa");
 });
+
+import { voiceProfile, pickVoice } from "./phone.js";
+test("karakter suara dari profil lead", () => {
+  assert.deepEqual(voiceProfile({ panggilan: "Pak Hendra", latar: "Pemilik les kecil", gaya: "to the point, sibuk" }), { gender: "m", age: "middle_aged", speed: 1.08 });
+  assert.deepEqual(voiceProfile({ panggilan: "Rina", latar: "24 tahun, baru lulus", gaya: "ragu-ragu" }), { gender: "f", age: "young", speed: 0.94 });
+  assert.equal(voiceProfile({ panggilan: "Dika", latar: "Baru lulus, berharap lowongan" }).gender, "m");
+  assert.equal(voiceProfile({ panggilan: "Bu Maya", latar: "Pensiunan guru 58 tahun" }).age, "old");
+  assert.equal(voiceProfile({ panggilan: "Sinta", kelamin: "L" }).gender, "m", "kolom kelamin menang");
+});
+test("pilih suara: sesuai gender dan usia, konsisten per lead, suara Indonesia diutamakan", () => {
+  const v = (id, gender, age, extra = {}) => ({ voice_id: id, labels: { gender, age, ...extra } });
+  const voices = [v("f1", "female", "young"), v("f2", "female", "middle_aged"), v("m1", "male", "middle_aged"), v("m2", "male", "young"), v("m3", "male", "old")];
+  assert.equal(pickVoice(voices, { gender: "m", age: "old" }, "P1"), "m3");
+  assert.equal(pickVoice(voices, { gender: "f", age: "old" }, "P1"), "f2", "tidak ada perempuan tua, pakai paruh baya");
+  assert.equal(pickVoice(voices, { gender: "m", age: "young" }, "P9"), pickVoice(voices, { gender: "m", age: "young" }, "P9"));
+  const indo = [...voices, v("id1", "female", "middle_aged", { language: "id" })];
+  assert.equal(pickVoice(indo, { gender: "f", age: "young" }, "P1"), "id1");
+  assert.equal(pickVoice(indo, { gender: "m", age: "old" }, "P1"), "m3", "belum ada suara Indonesia laki-laki");
+  assert.equal(pickVoice([], { gender: "m", age: "old" }, "P1"), null);
+});

@@ -772,7 +772,6 @@ async function loadPhone(){
   try{ PHONE=await api("/api/phone?name="+encodeURIComponent(salesName())); }catch{}
   if(view==="chat") render();
 }
-const voiceOf=p=>/^(pak|bapak|mas|om|bang|koh|kang)\b/i.test(p.panggilan)?"m":"f";
 async function startPhone(p,h){
   claimError="";
   if(!p.ai&&!h&&!await claimLead(p)) return render();
@@ -783,7 +782,7 @@ async function startPhone(p,h){
 async function speak(c,text){
   if(!c.phoneToken) return;
   try{
-    const r=await fetch("/api/tts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:c.phoneToken,text,voice:voiceOf(c.persona),name:c.salesName})});
+    const r=await fetch("/api/tts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:c.phoneToken,text,persona:{id:c.persona.id,panggilan:c.persona.panggilan,latar:c.persona.latar,gaya:c.persona.gaya,kelamin:c.persona.kelamin},name:c.salesName})});
     if(!r.ok) throw new Error();
     if(audio) audio.pause();
     audio=new Audio(URL.createObjectURL(await r.blob()));
@@ -977,11 +976,11 @@ Tingkat kesulitan: ${level}.
 ${prof?`Sales yang akan latihan lemah di ${prof.lemah.map(l=>l.label).join(" dan ")}. Buat persona yang secara natural menantang kelemahan itu.\n`:""}${kasus.length?`Kasus nyata sebagai inspirasi (jangan disalin persis):\n${kasus.map(k=>`- ${k.profil}: ${k.ucapan}`).join("\n")}\n`:""}
 Contoh format dari database tim: ${JSON.stringify(contoh)}
 
-Balas HANYA JSON dengan field persis ini: {"nama":"Panggilan, deskripsi singkat (mis. 'Bu Rini, guru honorer')","latar":"1 kalimat latar belakang, boleh sebut umur dan kota","gaya":"gaya komunikasi","kendalaUcap":"yang diucapkan terang-terangan","kendalaTersembunyi":"kekhawatiran yang tidak diucapkan","pemicuTerbuka":"hal yang membuat lead terbuka","pemicuTertutup":"hal yang membuat lead menutup diri","kalimatPembuka":"pesan WhatsApp pertama lead ke sales","kriteriaSukses":"apa yang harus dicapai sales di roleplay ini"}`,{mode:"quick"});
+Balas HANYA JSON dengan field persis ini: {"nama":"Panggilan, deskripsi singkat (mis. 'Bu Rini, guru honorer')","latar":"1 kalimat latar belakang, boleh sebut umur dan kota","gaya":"gaya komunikasi","kendalaUcap":"yang diucapkan terang-terangan","kendalaTersembunyi":"kekhawatiran yang tidak diucapkan","pemicuTerbuka":"hal yang membuat lead terbuka","pemicuTertutup":"hal yang membuat lead menutup diri","kalimatPembuka":"pesan WhatsApp pertama lead ke sales","kriteriaSukses":"apa yang harus dicapai sales di roleplay ini","kelamin":"L" atau "P"}`,{mode:"quick"});
     if(PERSONA_FIELDS.some(f=>typeof p?.[f]!=="string"||!p[f].trim())) throw new Error("persona tidak lengkap");
     const id="AI-"+Date.now();
     PERSONAS.unshift({...Object.fromEntries(PERSONA_FIELDS.map(f=>[f,p[f].trim()])),id,kategoriId:kat?.id||"-",level,
-      kasusRujukan:kasus.slice(0,3).map(k=>k.id),panggilan:p.nama.split(",")[0].trim(),warna:TINTS[PERSONAS.length%TINTS.length],ai:true});
+      kelamin:/^[LP]$/.test(p.kelamin)?p.kelamin:"",kasusRujukan:kasus.slice(0,3).map(k=>k.id),panggilan:p.nama.split(",")[0].trim(),warna:TINTS[PERSONAS.length%TINTS.length],ai:true});
     activeId=id; view="chat"; btn.textContent="＋ Lead acak (AI)";
   }catch(e){ btn.textContent=e?.code==="rate_limited"?"Tunggu sebentar, coba lagi":"Gagal, coba lagi"; }
   btn.disabled=false; render();

@@ -96,7 +96,8 @@ Aktif kalau `ELEVENLABS_API_KEY` ada di `.env` (tanpa key, tombolnya tidak muncu
 
 - Jatah 1x per sales per minggu (Senin–Minggu WIB), dipotong saat panggilan dimulai, tersimpan di `data/phone.json`. SPV bisa **Beri 1x ulang** dari Laporan mingguan.
 - Satu panggilan maksimal 6.000 karakter suara (sekitar 2x sesi normal), jadi kredit ElevenLabs tidak bisa kebobolan.
-- Opsional di `.env`: `ELEVENLABS_MODEL` (default `eleven_flash_v2_5`), `ELEVENLABS_VOICE_F` dan `ELEVENLABS_VOICE_M` (ID suara untuk lead perempuan dan laki-laki; lead dengan panggilan Pak/Mas/Om/Bang/Koh/Kang memakai suara laki-laki).
+- Suara lead dipilih otomatis dari suara di akun ElevenLabs sesuai karakternya (`voiceProfile` di `phone.js`): jenis kelamin dari panggilan, latar, atau daftar nama umum; usia dari umur atau kata seperti "baru lulus" dan "pensiun"; tempo dari gaya komunikasi (sibuk lebih cepat, ragu lebih pelan). Lead yang sama selalu dapat suara yang sama. Suara berbahasa Indonesia yang ditambahkan ke My Voices dari Voice Library otomatis diutamakan.
+- Opsional di `.env`: `ELEVENLABS_MODEL` (default `eleven_flash_v2_5`), `ELEVENLABS_VOICE_F` dan `ELEVENLABS_VOICE_M` (cadangan kalau daftar suara gagal dibaca).
 
 ## Laporan mingguan
 

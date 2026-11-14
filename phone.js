@@ -8,6 +8,34 @@ export const PER_WEEK = 1;
 export const MAX_CHARS = 6000; // kredit ElevenLabs maksimal per panggilan (~2x sesi normal)
 const CALL_MS = 60 * 60_000;
 
+// Karakter suara lead dari profilnya: jenis kelamin, usia, dan tempo bicara
+// shortcut: jenis kelamin ditebak dari panggilan, latar, dan daftar nama umum; tambah kolom jenis kelamin di sheet Persona kalau sering salah
+const MALE_NAMES = /^(dika|budi|andi|rizky|agus|dimas|fajar|joko|wayan|dedy|dedi|hendra|arif|bayu|eko|rudi|yoga|reza|adit|fikri|ilham|anton|hadi|irfan|teguh|wahyu|yusuf|doni|dani|gilang|rian|ryan)\b/i;
+export function voiceProfile(p) {
+  const pang = String(p.panggilan || ""), latar = String(p.latar || ""), gaya = String(p.gaya || ""), kel = String(p.kelamin || "");
+  const gender = /^l/i.test(kel) ? "m" : /^p/i.test(kel) ? "f"
+    : /^(pak|bapak|mas|om|bang|koh|kang|aa)\b/i.test(pang) ? "m" : /^(bu|ibu|mbak|kak|teh|cik|tante|neng)\b/i.test(pang) ? "f"
+    : /\b(pria|laki-laki|bapak|suami)\b/i.test(latar) && !/\b(ibu|wanita|perempuan|istri)\b/i.test(latar) ? "m"
+    : MALE_NAMES.test(pang) ? "m" : "f";
+  const umur = Number(latar.match(/(\d{2})\s*(?:tahun|th)\b/i)?.[1]);
+  const age = umur ? (umur < 30 ? "young" : umur >= 55 ? "old" : "middle_aged")
+    : /pensiun|kakek|nenek|lansia/i.test(latar) ? "old"
+    : /baru lulus|mahasiswa|fresh ?grad|lulusan baru|anak muda/i.test(latar) || /^(mas|mbak|kak|dek|neng)\b/i.test(pang) ? "young" : "middle_aged";
+  const speed = /cepat|sibuk|tidak sabar|gak sabar|to the point|buru|singkat/i.test(gaya) ? 1.08 : /pelan|hati-hati|ragu|teliti|santai|lambat/i.test(gaya) ? 0.94 : 1;
+  return { gender, age, speed };
+}
+const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+// Suara berbahasa Indonesia di akun (dari Voice Library) diutamakan; lead yang sama selalu dapat suara yang sama
+export function pickVoice(voices, { gender, age }, seed) {
+  const g = gender === "m" ? "male" : "female";
+  const indo = voices.filter((v) => v.labels?.language === "id" || /indones/i.test(v.labels?.accent || ""));
+  const pool = indo.some((v) => v.labels?.gender === g) ? indo : voices;
+  const sameG = pool.filter((v) => v.labels?.gender === g);
+  const ages = age === "old" ? ["old", "middle_aged"] : age === "young" ? ["young", "middle_aged"] : ["middle_aged", "young"];
+  const list = ages.map((a) => sameG.filter((v) => v.labels?.age === a)).find((l) => l.length) || sameG;
+  return list.length ? list[hash(seed) % list.length].voice_id : null;
+}
+
 export class PhoneQuota {
   constructor(file) {
     this.file = file;
