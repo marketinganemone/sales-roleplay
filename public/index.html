@@ -133,6 +133,8 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 .sess{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:13.5px var(--f-body);text-align:left;width:100%;cursor:pointer}
 .sess:hover{color:var(--accent)}
 .report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;max-width:1000px;margin:0 auto}
+/* Report dan Monitor live butuh area lebih lebar dari kolom chat */
+.report-mode .thread{max-width:1040px}
 details summary{cursor:pointer;font-weight:600}
 .muted{color:var(--muted)}
 .only-mobile{display:none}
@@ -318,7 +320,8 @@ loadKnowledge();
 // ===== Klaim lead: siapa yang memegang lead =====
 let CLAIMS={}, claimError="";
 const holderOf=p=>p.ai?null:CLAIMS[p.id]?.name||null;
-const isMine=name=>!!name&&!!salesName()&&keyOf(name)===keyOf(salesName());
+// Akun SPV tidak pernah dianggap pemegang lead, walau browser-nya pernah dipakai sales
+const isMine=name=>!isSpv&&!!name&&!!salesName()&&keyOf(name)===keyOf(salesName());
 async function loadClaims(){
   try{
     const next=await api("/api/claims");
