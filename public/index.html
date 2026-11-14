@@ -398,7 +398,7 @@ function renderAccounts(){
 // Browser sales mengirim progres chat ke server; SPV memantau dan server menghitung skor sementara
 function pushLive(c){
   const prompt=c.transcript.some(m=>m.role==="sales")?evalPrompt(c):"";
-  api("/api/live",{id:c.id,salesName:c.salesName,personaId:c.persona.id,persona:c.persona.panggilan,label:c.label||"",
+  api("/api/live",{id:c.id,salesName:c.salesName,personaId:c.persona.id,persona:personaLabel(c),label:c.label||"",
     transcript:c.transcript.slice(-60).map(({role,text})=>({role,text})),prompt:prompt&&prompt.length<58000?prompt:undefined,
     typing:busyId===c.persona.id&&!c.ended,ended:c.ended,evaluated:c.evaluated,finalScore:c.evalRec?.eval?.skor}).catch(()=>{});
 }
@@ -570,6 +570,10 @@ function renderChat(){
       el("p",{textContent:"Gali kebutuhannya, tangani keberatannya, lalu arahkan ke next step."}),
       el("button",{className:"btn primary",textContent:p.ai?"Mulai chat":h?(mine?"Mulai chat":`Dipegang ${h}`):"Ambil lead & mulai chat",disabled:!ok||(!!h&&!mine),
         onclick:async()=>{ claimError=""; if(!p.ai&&!h&&!await claimLead(p)) return render(); start(p); }}),
+      // Mode follow-up: lead sudah dikirimi proposal lalu menghilang (masalah No Response terbesar di data tim)
+      !isReroute(kendalaById(p.kategoriId))&&(p.ai||!h||mine)?el("button",{className:"btn",textContent:"Latihan follow-up",disabled:!ok,
+        onclick:async()=>{ claimError=""; if(!p.ai&&!h&&!await claimLead(p)) return render(); start(p,"followup"); }}):null,
+      !isReroute(kendalaById(p.kategoriId))&&(p.ai||!h||mine)?el("p",{className:"sub",textContent:"Follow-up: lead sudah dikirimi penjelasan dan proposal, lalu menghilang. Pancing dia membalas lagi."}):null,
       !salesName()?el("p",{className:"sub",textContent:"Isi nama kamu dulu di panel kiri."}):h&&!mine?el("p",{className:"sub",textContent:"Lead ini sudah diambil sales lain. Pilih lead lain."}):claimError?el("p",{className:"sub",textContent:claimError}):!sample?el("p",{className:"sub",textContent:"Fitur AI belum tersedia."}):null));
     return;
   }
@@ -619,6 +623,13 @@ TARGET LATIHAN (rahasia, jangan pernah disebut): dari sesi-sesi sebelumnya, sale
 Uji kelemahan itu secara natural sepanjang percakapan:
 ${c.adaptif.lemah.map(l=>ADAPT_HINT[l.key]).filter(Boolean).join("\n")}
 `:""}
+${c.mode==="followup"?`
+MODE FOLLOW-UP: setelah pesan pembukamu, sales sudah mengirim penjelasan franchise dan proposal beberapa hari lalu, tapi kamu tidak membalas (hanya membaca) karena sibuk dan masih ragu. Sekarang sales mengirim pesan follow-up.
+- Selama kamu belum tertarik, JANGAN membalas. Tulis persis [DIAM] saja tanpa kata lain.
+- Tetap [DIAM] kalau pesan follow-up generik atau seperti templat, mengulang pitch, terlalu panjang, mendesak, atau hanya bertanya "masih tertarik?".
+- Balas hanya kalau pesannya terasa personal untukmu, membawa angle baru yang relevan dengan kekhawatiranmu (testimoni mitra, video room tour, simulasi biaya, training SDM, slot wilayah), atau berisi satu pertanyaan spesifik yang mudah dijawab singkat. Balasan pertamamu cukup singkat.
+- Setelah kamu mulai membalas, lanjutkan percakapan seperti biasa.
+`:""}
 ATURAN:
 - Kamu sudah mengirim pesan pembuka: "${p.kalimatPembuka}". Lanjutkan dari situ.
 - Balas singkat seperti chat WhatsApp (1–3 kalimat), bahasa Indonesia sehari-hari sesuai karaktermu.
@@ -647,7 +658,10 @@ async function getWeakness(){
 const mentions=(names,k)=>names.some(n=>{ const a=n.toLowerCase(), b=k.kategori.toLowerCase(); return a.includes(b)||b.includes(a); });
 const adaptLine=a=>`${a.lemah.map(l=>`${l.label} (rata-rata ${l.rata}/5)`).join(", ")}.${a.masalah.length?` Masalah yang sering muncul: ${a.masalah.join("; ")}.`:""}`;
 
-async function start(p){
+const SILENT="(tidak membalas, pesan hanya dibaca)";
+const ROMAN=["","I","II","III","IV","V","VI","VII","VIII"];
+const personaLabel=c=>c.persona.panggilan+(c.mode==="followup"?" (follow-up)":"");
+async function start(p,mode="chat"){
   const utama=kendalaById(p.kategoriId), reroute=isReroute(utama), lvl=levelOf(p.level);
   // Lead bukan calon mitra (orang tua murid, pencari kerja) tidak diberi kendala tambahan atau jebakan franchise
   const pool=K.kendala.filter(k=>k.id!==p.kategoriId&&k.id!=="K11"&&!isReroute(k));
@@ -655,12 +669,13 @@ async function start(p){
   // Kendala dan jebakan yang dulu gagal ditangani sales ini diprioritaskan muncul lagi
   const ulang=prof?pool.filter(k=>mentions(prof.kendalaLemah,k)):[];
   const extra=[...pick(ulang,lvl.extra),...pick(pool.filter(k=>!ulang.includes(k)),lvl.extra)].slice(0,lvl.extra);
-  const kendalaList=[...(utama?[utama]:[]),...(reroute?[]:extra)];
+  const kendalaList=[...(utama?[utama]:[]),...(reroute?[]:extra),...(mode==="followup"&&p.kategoriId!=="K11"?[kendalaById("K11")].filter(Boolean):[])];
   const jebakan=reroute?[]:[...(prof?.jebakanGagal||[]),...pick(JEBAKAN,lvl.jebakan)].filter((x,i,a)=>a.indexOf(x)===i).slice(0,lvl.jebakan);
   const c=chats[p.id]={persona:p,diff:lvl,salesName:salesName(),kendalaList,kendala:kendalaList.map(k=>k.kategori),
-    id:crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),jebakan,adaptif:prof,transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
+    id:crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),jebakan,adaptif:prof,mode,transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
   // Pesan pembuka diambil apa adanya dari sheet, jadi tidak perlu memanggil AI
-  const m={role:"lead",text:p.kalimatPembuka,t:Date.now()};
+  const m={role:"lead",text:p.kalimatPembuka,t:Date.now()-(mode==="followup"?3*86400000:0)};
+  if(mode==="followup"){ c.items.push(m,{role:"note",text:`Kamu sudah mengirim penjelasan dan proposal 3 hari lalu, tapi pesannya cuma dibaca. Kirim follow-up pertama.${prof?` Latihan adaptif: fokus ke ${prof.lemah.map(l=>l.label).join(" dan ")}.`:""}`}); c.transcript.push(m); render(); $("input").focus(); pushLive(c); return; }
   c.items.push({role:"note",text:prof?`Lead baru masuk · Latihan adaptif: lead ini akan menguji ${prof.lemah.map(l=>l.label).join(" dan ")} (dari ${prof.jumlahSesi} sesi terakhirmu)`:"Lead baru masuk"},m); c.transcript.push(m);
   render(); $("input").focus(); pushLive(c);
 }
@@ -675,7 +690,7 @@ async function leadTurn(c){
   busyId=c.persona.id; render(); pushLive(c);
   // Balasan dialirkan dari server; bubble lead tumbuh seiring teks datang
   const m={role:"lead",text:"",t:Date.now()}; let raf=0;
-  const show=raw=>raw.replace(/\[END\]/gi,"").replace(/\[[A-Z]*$/,"").trim();
+  const show=raw=>raw.replace(/\[(END|DIAM)\]/gi,"").replace(/\[[A-Z]*$/,"").trim();
   try{
     const r=await fetch("/api/claude",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages:msgs,mode:"chat"})});
     if(r.status===401){ location.href="/login"; throw {code:"login_required"}; }
@@ -688,13 +703,23 @@ async function leadTurn(c){
       if(!raf) raf=requestAnimationFrame(()=>{ raf=0; render(); });
     }
     const ended=/\[END\]/i.test(raw); m.text=show(raw);
+    if(!m.text&&/\[DIAM\]/i.test(raw)){
+      // Lead memilih tidak membalas: dicatat di transkrip supaya coach dan lead tahu follow-up itu gagal
+      c.items=c.items.filter(x=>x!==m);
+      c.transcript.push({role:"lead",text:SILENT,t:Date.now(),silent:true});
+      c.items.push({role:"note",text:"Dibaca, tidak dibalas"});
+      // Hitung diam berturut-turut sejak balasan lead terakhir yang benar-benar dibalas
+      const streak=c.transcript.slice(c.transcript.findLastIndex(x=>x.role==="lead"&&!x.silent)+1).filter(x=>x.silent).length;
+      if(streak>=4){ c.ended=true; c.items.push({role:"note",text:"Lead tidak merespons setelah 4 kali follow-up. Saatnya coba telepon atau tandai Cold."}); }
+      throw {code:"silent"};
+    }
     if(!m.text) throw {code:"empty"};
     if(!c.items.includes(m)) c.items.push(m);
     c.transcript.push(m);
     if(ended){ c.ended=true; c.items.push({role:"note",text:`${c.persona.panggilan} mengakhiri chat.`}); }
   }catch(e){
     c.items=c.items.filter(x=>x!==m);
-    c.items.push({role:"note",text:e?.code==="rate_limited"?"Terlalu banyak permintaan. Tunggu sebentar lalu kirim lagi.":"Balasan gagal dimuat. Kirim pesanmu lagi."});
+    if(e?.code!=="silent") c.items.push({role:"note",text:e?.code==="rate_limited"?"Terlalu banyak permintaan. Tunggu sebentar lalu kirim lagi.":"Balasan gagal dimuat. Kirim pesanmu lagi."});
   }
   cancelAnimationFrame(raf);
   busyId=null; render(); pushLive(c);
@@ -705,6 +730,10 @@ async function send(){
   const c=chats[activeId], t=$("input").value.trim();
   if(!t||!c||busyId||c.ended) return;
   $("input").value=""; $("input").style.height="auto";
+  if(c.mode==="followup"&&!c.transcript.slice(1).some(x=>x.role==="lead"&&!x.silent)){
+    const n=c.transcript.filter(x=>x.role==="sales").length+1;
+    c.items.push({role:"note",text:n>1?`2 hari kemudian · Follow-up ${ROMAN[n]||n}`:"Follow-up I"});
+  }
   const m={role:"sales",text:t,t:Date.now()}; c.transcript.push(m); c.items.push(m);
   await leadTurn(c);
 }
@@ -804,7 +833,7 @@ ${kasus.map(k=>`- ${k.id} (${k.hasil}): ${k.pelajaran}`).join("\n")||"-"}
 TRANSKRIP:
 ${chat}
 
-${c.adaptif?`TARGET LATIHAN SESI INI (kelemahan sales ini di sesi-sesi sebelumnya): ${adaptLine(c.adaptif)} Nilai apakah sales membaik di aspek-aspek ini dibanding rata-ratanya.
+${c.mode==="followup"?`MODE LATIHAN: FOLLOW-UP lead yang menghilang setelah menerima proposal. Baris "${SILENT}" berarti follow-up sebelumnya gagal memancing balasan. Nilai juga: apakah tiap follow-up memakai angle berbeda dan tidak mengulang templat, personal sesuai profil lead, singkat, berisi pertanyaan yang mudah dijawab, tidak mendesak, dan apakah sales menyarankan pindah ke telepon setelah beberapa kali tidak dibalas. Masukkan penilaian ini ke dimensi yang sesuai (terutama rapport, discovery, komunikasi, dan closing).\n\n`:""}${c.adaptif?`TARGET LATIHAN SESI INI (kelemahan sales ini di sesi-sesi sebelumnya): ${adaptLine(c.adaptif)} Nilai apakah sales membaik di aspek-aspek ini dibanding rata-ratanya.
 
 `:""}LABEL STATUS LEAD
 Sales melabeli lead ini sebagai: ${c.label||"-"}
@@ -843,7 +872,7 @@ async function grade(c){
   try{
     const ev=await sample.json(evalPrompt(c),{modelTier:"complex",cache:false});
     ev.skor=totalScore(ev.dimensi); c.evaluated=true;
-    const rec={salesName:c.salesName,salesKey:keyOf(c.salesName),persona:c.persona.panggilan,personaId:c.persona.id,difficulty:c.diff.label,label:c.label,
+    const rec={salesName:c.salesName,salesKey:keyOf(c.salesName),persona:personaLabel(c),personaId:c.persona.id,difficulty:c.diff.label,mode:c.mode,label:c.label,
       kendala:c.kendala,jebakan:c.jebakan,transcript:c.transcript.map(({role,text})=>({role,text})),eval:ev,createdAt:Date.now()};
     c.evalRec=rec; c.items.push({role:"eval",rec});
     if(db){

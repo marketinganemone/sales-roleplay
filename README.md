@@ -90,6 +90,10 @@ npm start                 # http://127.0.0.1:3100
 
 Tanpa `TEAM_USER`, halaman terbuka tanpa login. Tanpa `SHEETS_URL`, latihan tetap jalan, tapi hasilnya tidak tersimpan.
 
+## Latihan follow-up
+
+Setiap lead punya tombol **Latihan follow-up**: lead sudah dikirimi penjelasan dan proposal lalu menghilang. Lead menjawab `[DIAM]` (ditampilkan "Dibaca, tidak dibalas") untuk follow-up yang generik, templat, panjang, atau mendesak, dan baru membalas kalau pesannya personal, membawa angle baru, atau berisi pertanyaan yang mudah dijawab. Setelah 4 follow-up berturut-turut tidak dibalas, sesi selesai dengan saran pindah ke telepon atau tandai Cold. Coach menilai variasi angle, personalisasi, panjang pesan, dan kapan sales menyarankan telepon, memakai panduan K11 dan kasus KL-19, KL-31 s.d. KL-35.
+
 ## Latihan adaptif
 
 Saat sales mulai chat, server membaca 10 sesi terakhir sales itu dari sheet Report (`weakness.js`): dua aspek dengan skor terendah (ditambah aspek ketiga kalau rata-ratanya di bawah 3), pertanyaan jebakan yang membuatnya terjebak, kendala yang tidak tergali atau tertangani buruk, dan masalah yang sering muncul. Lead roleplay mendapat target rahasia untuk menguji kelemahan itu, jebakan dan kendala yang dulu gagal diprioritaskan muncul lagi, dan coach menilai progresnya (membaik, sama, atau memburuk). Profil diperbarui otomatis setiap ada sesi baru. Sales tanpa riwayat berlatih seperti biasa.
