@@ -103,6 +103,10 @@ Aktif kalau `ELEVENLABS_API_KEY` ada di `.env` (tanpa key, tombolnya tidak muncu
 
 Tombol **Laporan mingguan** (khusus SPV) merangkum latihan Senin–Minggu (WIB) dibanding minggu sebelumnya: jumlah sesi, sales aktif, rata-rata tim, sales paling progres, yang perlu perhatian, yang belum latihan (akun aktif atau yang latihan minggu lalu), aspek terlemah tim, jebakan dan kendala yang paling sering gagal, dan tabel per sales. Angka dihitung langsung dari sesi (koreksi SPV ikut terhitung) lewat `GET /api/weekly?offset=-N`; tombol **Salin ringkasan untuk WhatsApp** menyalin versi teks untuk grup tim.
 
+## Pembagian lead otomatis
+
+Begitu ada akun sales aktif, lead dari sheet Persona dibagi bergiliran sesuai urutan akun di **Kelola akun** (lead ke-1 ke sales pertama, ke-2 ke sales kedua, dst.; akun nonaktif dilewati). Tiap sales hanya melihat lead miliknya ditambah lead acak (AI) buatannya sendiri, SPV melihat semua lead beserta pemegangnya. Urutan diubah dengan tombol ↑ ↓ dan langsung berlaku. Pembagian dihitung dari urutan akun (bukan disimpan di memori), jadi tidak hilang saat deploy. Tanpa akun pribadi, aplikasi kembali ke sistem "Ambil lead".
+
 ## Koreksi penilaian oleh SPV
 
 Di Report Tim, buka detail sesi lalu pakai form **Koreksi penilaian**: skor 7 aspek (1–5), label yang benar, dan catatan. Koreksi disimpan di `data/corrections.json` (Sheets tidak diubah) dan langsung dipakai di report, rata-rata per sales, dan profil latihan adaptif; skor awal AI tetap ditampilkan. Lima koreksi terbaru (tanpa nama sales) masuk ke prompt penilaian sebagai standar kalibrasi coach.

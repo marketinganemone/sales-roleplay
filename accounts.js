@@ -18,6 +18,11 @@ export function newPassword(len = 10) {
   return [...randomBytes(len)].map((b) => chars[b % chars.length]).join("");
 }
 
+// Lead dari sheet dibagi bergiliran ke sales sesuai urutan: lead ke-1 untuk sales ke-1, ke-2 untuk sales ke-2, dst.
+export function assignLeads(personaIds, names) {
+  return names.length ? Object.fromEntries(personaIds.map((id, i) => [id, names[i % names.length]])) : null;
+}
+
 export class AccountStore {
   constructor(file, reserved = []) {
     this.file = file;
@@ -50,6 +55,15 @@ export class AccountStore {
     this.save();
     return password;
   }
+  // Geser akun satu langkah di urutan giliran (dir -1 = naik, 1 = turun)
+  move(username, dir) {
+    const i = this.accounts.findIndex((x) => x.username === String(username || "").toLowerCase()), j = i + (dir < 0 ? -1 : 1);
+    if (i < 0) throw Object.assign(new Error("Akun tidak ditemukan"), { status: 404 });
+    if (j < 0 || j >= this.accounts.length) return;
+    [this.accounts[i], this.accounts[j]] = [this.accounts[j], this.accounts[i]];
+    this.save();
+  }
+  rotation() { return this.accounts.filter((x) => x.active).map((x) => x.name); }
   setActive(username, active) {
     const a = this.find(username);
     if (!a) throw Object.assign(new Error("Akun tidak ditemukan"), { status: 404 });

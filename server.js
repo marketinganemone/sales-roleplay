@@ -9,7 +9,7 @@ import { timingSafeEqual, createHmac, randomBytes } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { fetchKnowledge } from "./knowledge.js";
 import { weaknessProfile } from "./weakness.js";
-import { AccountStore } from "./accounts.js";
+import { AccountStore, assignLeads } from "./accounts.js";
 import { weeklyReport, keyOf } from "./weekly.js";
 import { PhoneQuota, voiceProfile, pickVoice } from "./phone.js";
 import { totalScore, sessionKey, validCorrection, withCorrections, calibrationList } from "./corrections.js";
@@ -194,6 +194,13 @@ async function sheets(action, data) {
 // ===== Klaim lead dan monitor live =====
 // shortcut: klaim lead dan sesi live hanya di memori, jadi hilang saat server restart/deploy; pindah ke file atau Sheets kalau perlu permanen
 const claims = new Map(); // personaId -> { name, key, at }
+// Kalau sudah ada akun sales aktif, lead dari sheet dibagi otomatis bergiliran; tanpa akun pribadi kembali ke sistem ambil lead
+async function autoAssign() {
+  const names = store.rotation();
+  if (!names.length) return null;
+  try { return assignLeads((await getKnowledge()).personas.map((p) => p.id), names); }
+  catch { return null; }
+}
 const live = new Map();   // id sesi -> data sesi dari browser sales
 const watchers = new Set(); // koneksi SSE SPV yang sedang membuka monitor
 function broadcast() {
@@ -283,16 +290,24 @@ const server = http.createServer(async (req, res) => {
     if ((pathname === "/api/data" || pathname === "/api/coaching" || pathname === "/api/weekly" || pathname === "/api/phone/grant" || (pathname.startsWith("/api/live") && req.method === "GET") || pathname === "/api/accounts" || pathname === "/api/corrections") && role !== "spv")
       return sendJson(res, 403, { code: "forbidden", error: "Report tim hanya untuk SPV" });
 
-    if (req.method === "GET" && pathname === "/api/claims")
+    if (req.method === "GET" && pathname === "/api/claims") {
+      const auto = await autoAssign();
+      if (auto) return sendJson(res, 200, Object.fromEntries(Object.entries(auto).map(([id, name]) => [id, { name, auto: true }])));
       return sendJson(res, 200, Object.fromEntries([...claims].map(([id, c]) => [id, { name: c.name }])));
+    }
     if (req.method === "POST" && pathname === "/api/claims") {
       const body = await readBody(req, 10_000), { personaId, action } = body, name = nameFor(who, body.name);
       if (typeof personaId !== "string" || !/^[A-Za-z0-9-]{1,40}$/.test(personaId) || typeof name !== "string" || !name.trim() || name.length > 40)
         return sendJson(res, 400, { code: "invalid", error: "Data klaim tidak valid" });
-      const cur = claims.get(personaId), key = keyOf(name);
+      const cur = claims.get(personaId), key = keyOf(name), auto = await autoAssign();
+      if (auto?.[personaId]) {
+        if (action === "release") return sendJson(res, 400, { code: "auto", error: "Lead dibagi otomatis sesuai urutan sales" });
+        if (role !== "sales" || keyOf(auto[personaId]) !== key) return sendJson(res, 409, { code: "taken", error: `Lead ini untuk ${auto[personaId]}` });
+        return sendJson(res, 200, { ok: true });
+      }
       if (action === "claim") {
         // Akun SPV hanya memantau, jadi tidak bisa mengambil lead (kecuali mode laptop tanpa akun)
-        if (role !== "sales" && ACCOUNTS.length) return sendJson(res, 403, { code: "forbidden", error: "Akun SPV hanya untuk memantau" });
+        if (role !== "sales" && ENV_ACCOUNTS.length) return sendJson(res, 403, { code: "forbidden", error: "Akun SPV hanya untuk memantau" });
         if (cur && cur.key !== key) return sendJson(res, 409, { code: "taken", error: `Lead ini sudah dipegang ${cur.name}` });
         if (!cur) claims.set(personaId, { name: name.trim(), key, at: Date.now() });
         return sendJson(res, 200, { ok: true });
@@ -391,6 +406,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (action === "reset") return sendJson(res, 200, { password: store.reset(username) });
       if (action === "toggle") { store.setActive(username, active); return sendJson(res, 200, { ok: true }); }
+      if (action === "move") { store.move(username, Number(active)); return sendJson(res, 200, { ok: true }); }
       return sendJson(res, 400, { code: "invalid", error: "Aksi tidak dikenal" });
     }
     if (req.method === "GET" && pathname === "/api/knowledge") {

@@ -432,6 +432,8 @@ loadKnowledge();
 // ===== Klaim lead: siapa yang memegang lead =====
 let CLAIMS={}, claimError="";
 const holderOf=p=>p.ai?null:CLAIMS[p.id]?.name||null;
+// Lead dibagi otomatis bergiliran ke akun sales (diatur SPV di Kelola akun)
+const isAuto=()=>Object.values(CLAIMS).some(c=>c.auto);
 // Akun SPV tidak pernah dianggap pemegang lead, walau browser-nya pernah dipakai sales
 const isMine=name=>!isSpv&&!!name&&!!salesName()&&keyOf(name)===keyOf(salesName());
 async function loadClaims(){
@@ -525,7 +527,7 @@ const slugUser=n=>n.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"")
 async function accountAction(body){
   try{ const r=await api("/api/accounts",body); accountMsg=r.password?{type:"pw",user:body.username,text:r.password}:null; }
   catch(e){ accountMsg={type:"err",text:e.message||"Gagal menyimpan."}; }
-  await loadAccounts();
+  await loadAccounts(); loadClaims();
 }
 function renderAccounts(){
   $("chatTitle").textContent="Kelola akun sales"; $("chatSub").textContent="Tiap sales login dengan akunnya sendiri, jadi nama di report, monitor, dan latihan adaptif tidak bisa tertukar.";
@@ -543,7 +545,10 @@ function renderAccounts(){
       el("code",{className:"acc-code",textContent:accountMsg.text}),
       el("button",{className:"btn",textContent:"Salin",onclick:async e=>{ try{ await navigator.clipboard.writeText(accountMsg.text); e.target.textContent="Tersalin"; }catch{ e.target.textContent="Salin manual"; } }}))
     :accountMsg?.type==="err"?el("div",{className:"acc-err",role:"alert",textContent:accountMsg.text}):null;
-  const rows=(ACCOUNTS_LIST||[]).map(a=>el("tr",{},
+  const rows=(ACCOUNTS_LIST||[]).map((a,i,all)=>el("tr",{},
+    el("td",{},el("div",{className:"acc-actions",style:"justify-content:flex-start;flex-wrap:nowrap"},
+      el("button",{className:"icon-btn",ariaLabel:`Naikkan ${a.name}`,textContent:"↑",disabled:i===0,onclick:()=>accountAction({action:"move",username:a.username,active:-1})}),
+      el("button",{className:"icon-btn",ariaLabel:`Turunkan ${a.name}`,textContent:"↓",disabled:i===all.length-1,onclick:()=>accountAction({action:"move",username:a.username,active:1})}))),
     el("td",{},el("b",{textContent:a.name})), el("td",{className:"muted",textContent:a.username}),
     el("td",{},el("span",{className:"pill "+(a.active?"good":"bad"),textContent:a.active?"Aktif":"Nonaktif"})),
     el("td",{},el("div",{className:"acc-actions"},
@@ -551,8 +556,8 @@ function renderAccounts(){
       el("button",{className:"btn",textContent:a.active?"Nonaktifkan":"Aktifkan",onclick:()=>{ if(a.active&&!confirm(`Nonaktifkan akun ${a.name}? Ia langsung keluar dan tidak bisa login.`)) return; accountAction({action:"toggle",username:a.username,active:!a.active}); }})))));
   const table=ACCOUNTS_LIST===null?el("p",{className:"muted",textContent:"Memuat akun…"})
     :!rows.length?el("div",{className:"card muted",textContent:"Belum ada akun sales. Tambahkan dari form di atas, lalu kirim username dan password ke masing-masing sales."})
-    :el("div",{className:"card"},el("h3",{textContent:`Akun sales (${rows.length})`}),el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},
-      el("thead",{},el("tr",{},...["Nama","Username","Status",""].map(t=>el("th",{textContent:t})))),el("tbody",{},rows))));
+    :el("div",{className:"card"},el("h3",{textContent:`Akun sales (${rows.length})`}),el("p",{className:"sub",textContent:"Lead dari database dibagi otomatis bergiliran sesuai urutan ini: lead ke-1 ke sales pertama, lead ke-2 ke sales kedua, dan seterusnya. Akun nonaktif dilewati."}),el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},
+      el("thead",{},el("tr",{},...["Urutan","Nama","Username","Status",""].map(t=>el("th",{textContent:t})))),el("tbody",{},rows))));
   $("thread").replaceChildren(el("div",{className:"acc-wrap"},form,msg,table));
 }
 
@@ -707,9 +712,11 @@ function renderLeads(){
   $("mineLabel").textContent=isSpv?"Sudah diambil":"Lead kamu";
   const ongoing=PERSONAS.filter(p=>chats[p.id]&&!chats[p.id].evaluated).length;
   $("navCount").hidden=!ongoing; $("navCount").textContent=ongoing;
-  const list=PERSONAS.filter(p=>leadFilter==="mine"?mine(p):leadFilter==="done"?done(p):true);
+  const base=!isSpv&&isAuto()?PERSONAS.filter(p=>p.ai||mine(p)):PERSONAS;
+  $("leadCount").textContent=base.length||"";
+  const list=base.filter(p=>leadFilter==="mine"?mine(p):leadFilter==="done"?done(p):true);
   if(!K){ $("leads").replaceChildren(el("p",{className:"empty-list",textContent:knowledgeError||"Memuat database pengetahuan…"})); return; }
-  if(K&&!list.length){ $("leads").replaceChildren(el("p",{className:"empty-list",textContent:leadFilter==="done"?"Belum ada lead yang dinilai.":"Belum ada lead di sini."})); return; }
+  if(K&&!list.length){ $("leads").replaceChildren(el("p",{className:"empty-list",textContent:leadFilter==="done"?"Belum ada lead yang dinilai.":!isSpv&&isAuto()&&!salesName()?"Lead dibagi otomatis ke akun sales. Login pakai akun pribadimu untuk melihat lead kamu.":"Belum ada lead di sini."})); return; }
   $("leads").replaceChildren(...list.map(p=>{
     const c=chats[p.id], last=c?.transcript[c.transcript.length-1];
     const typing=busyId===p.id;
@@ -747,7 +754,7 @@ function renderProfile(){
       fact("Kategori",p.ai?"Lead acak (AI)":"Database tim"),
       holderOf(p)?fact("Dipegang oleh",isMine(holderOf(p))?`${holderOf(p)} (kamu)`:holderOf(p)):null,
       c?.evalRec?fact("Skor sesi",`${c.evalRec.eval.skor} / 100`):null,
-      holderOf(p)&&(isMine(holderOf(p))||isSpv)?el("button",{className:"btn",style:"margin-top:8px",textContent:"Lepas lead",onclick:()=>releaseLead(p)}):null),
+      holderOf(p)&&!CLAIMS[p.id]?.auto&&(isMine(holderOf(p))||isSpv)?el("button",{className:"btn",style:"margin-top:8px",textContent:"Lepas lead",onclick:()=>releaseLead(p)}):null),
     el("div",{className:"sec-title",textContent:"Tahapan sesi"}),
     el("ol",{className:"steps"},steps.map(([t,d,at,ok],i)=>el("li",{className:"step"+(ok?" done":i===nowIdx?" now":"")},
       el("span",{className:"dot"},icon(ICO[i])),el("div",{},el("b",{textContent:t}),el("span",{textContent:d})),el("time",{textContent:at?fmtTime(at):""}))))
@@ -823,7 +830,7 @@ function render(){
   else { $("composerWrap").hidden=false; $("center").querySelector(".chat-actions").hidden=false; renderChat(); renderProfile(); }
   // Judul halaman: di halaman SPV memakai judul view; di ruang latihan menyapa sales
   if(rep){ $("pageTitle").textContent=$("chatTitle").textContent; $("pageSub").textContent=$("chatSub").textContent; }
-  else{ const n=salesName().split(" ")[0];
+  else{ const n=salesName(); // nama lengkap, supaya "Mr Risky" tidak terpotong jadi "Mr"
     $("pageTitle").textContent=isSpv?(view==="watch"?"Monitor live":"Leads"):"Ruang latihan";
     $("pageSub").textContent=isSpv?"Lead yang sedang dipegang tim dan isi percakapannya.":n?`Halo ${n}, pilih lead lalu latihan sampai dinilai coach.`:"Isi nama kamu dulu, lalu pilih lead untuk mulai."; }
 }
