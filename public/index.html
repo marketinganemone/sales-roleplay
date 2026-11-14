@@ -63,6 +63,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .left-foot{padding:12px 18px;border-top:1px solid var(--line)}
 .left-foot{display:flex;flex-direction:column;gap:8px}
 .ai-btn{margin:0 18px 10px;border-style:dashed;color:var(--accent)}
+.label-sel{font:600 13px var(--f-body);border:1px solid var(--line);border-radius:9px;padding:7px 8px;background:var(--app);color:var(--ink);max-width:150px}
+.lbl-chip{font:600 10px var(--f-body);border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:middle}
 .ai-chip{font:600 10px var(--f-body);background:var(--t-blue);color:var(--c-blue);border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:middle}
 .label-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
 .label-opt{text-align:left;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:inherit}
@@ -190,6 +192,7 @@ body{margin:0}
         <div style="min-width:0"><h2 id="chatTitle">Pilih lead</h2><div class="sub" id="chatSub">Klik salah satu lead di kiri untuk mulai</div></div>
       </div>
       <div class="chat-actions">
+        <select id="labelSel" class="label-sel" aria-label="Label lead" hidden></select>
         <button class="btn primary" id="gradeBtn" hidden disabled>Nilai sesi</button>
         <button class="btn" id="resetBtn" hidden>Ulang</button>
         <button class="icon-btn only-mid" id="openProfile" aria-label="Profil lead" hidden>ⓘ</button>
@@ -246,6 +249,8 @@ let K=null, PERSONAS=[], knowledgeError="";
 const kendalaById=id=>K?.kendala.find(k=>k.id===id);
 const isReroute=k=>/reroute/i.test(k?.recoverability||"");
 // Label status lead yang dipilih sales setelah chat; mengikuti tag next step di database tim.
+const LABEL_TINT={Hot:"peach",Warm:"yellow",Nurture:"blue",Cold:"cyan","Non-franchise":"mint","Pencari kerja":"mint"};
+const lblChip=l=>el("span",{className:"lbl-chip",textContent:l,style:`background:var(--t-${LABEL_TINT[l]||"blue"});color:var(--c-${LABEL_TINT[l]||"blue"})`});
 const LABELS=[
   ["Hot","Modal dan pengelola jelas, siap tanda minat atau survey dalam waktu dekat."],
   ["Warm","Tertarik, kendalanya bisa diatasi, sudah ada next step terjadwal (Zoom, simulasi, diskusi pasangan)."],
@@ -327,7 +332,7 @@ function renderLeads(){
     const typing=busyId===p.id;
     const prev=typing?"sedang mengetik…":c?.evalRec?`Dinilai: ${c.evalRec.eval.skor}/100`:last?(last.role==="sales"?"Kamu: ":"")+last.text:p.latar;
     const b=el("button",{className:"lead"},av(p,42),
-      el("div",{className:"meta"},el("div",{className:"top"},el("b",{},p.panggilan,p.ai?el("span",{className:"ai-chip",textContent:"AI"}):null),el("span",{className:"time",textContent:last?fmtTime(last.t):""})),
+      el("div",{className:"meta"},el("div",{className:"top"},el("b",{},p.panggilan,p.ai?el("span",{className:"ai-chip",textContent:"AI"}):null,c?.label?lblChip(c.label):null),el("span",{className:"time",textContent:last?fmtTime(last.t):""})),
         el("div",{className:"prev"+(typing?" typing":""),textContent:prev})));
     b.setAttribute("aria-current",view==="chat"&&activeId===p.id);
     b.onclick=()=>{ activeId=p.id; view="chat"; document.body.classList.remove("show-left"); render(); };
@@ -368,7 +373,7 @@ function renderChat(){
   $("typingText").textContent=busyId===activeId?(c?.ended?"Coach sedang menilai…":`${p?.panggilan} sedang mengetik…`):"";
   if(!p){
     $("chatTitle").textContent="Pilih lead"; $("chatSub").textContent="Klik salah satu lead di kiri untuk mulai";
-    $("gradeBtn").hidden=$("resetBtn").hidden=true; setComposer(false);
+    $("gradeBtn").hidden=$("resetBtn").hidden=$("labelSel").hidden=true; setComposer(false);
     th.replaceChildren(el("div",{className:"start"},el("h2",{textContent:"Siap latihan?"}),
       el("p",{textContent:knowledgeError?`Database pengetahuan belum bisa dimuat: ${knowledgeError}`:"Isi nama kamu, lalu klik salah satu lead masuk di kiri. Lead akan chat duluan seperti dari iklan."}),
       el("button",{className:"btn only-mobile",textContent:"Buka daftar lead",onclick:()=>document.body.classList.add("show-left")})));
@@ -376,7 +381,7 @@ function renderChat(){
   }
   $("chatTitle").textContent=p.panggilan; $("chatSub").textContent=p.latar;
   if(!c){
-    $("gradeBtn").hidden=$("resetBtn").hidden=true; setComposer(false);
+    $("gradeBtn").hidden=$("resetBtn").hidden=$("labelSel").hidden=true; setComposer(false);
     const ok=salesName()&&sample;
     th.replaceChildren(el("div",{className:"start"},av(p,72),el("h2",{textContent:`${p.panggilan} menghubungi kamu`}),
       el("p",{textContent:"Gali kebutuhannya, tangani keberatannya, lalu arahkan ke next step."}),
@@ -385,6 +390,7 @@ function renderChat(){
     return;
   }
   $("gradeBtn").hidden=false; $("resetBtn").hidden=false;
+  $("labelSel").hidden=false; $("labelSel").value=c.label||""; $("labelSel").disabled=c.evaluated||busyId!==null;
   $("gradeBtn").disabled=busyId!==null||c.evaluated||c.items.some(m=>m.role==="label")||!c.transcript.some(m=>m.role==="sales");
   setComposer(busyId===null&&!c.ended);
   th.replaceChildren(...c.items.map(m=>msgRow(m,p,c)));
@@ -490,6 +496,13 @@ $("input").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.p
 $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.style.height=Math.min(150,e.target.scrollHeight)+"px"; });
 $("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; askLabel(c); };
 $("aiLeadBtn").onclick=generateLead;
+$("labelSel").append(el("option",{value:"",textContent:"Belum dilabeli"}),...LABELS.map(([n])=>el("option",{value:n,textContent:n})));
+$("labelSel").onchange=e=>{
+  const c=chats[activeId]; if(!c||c.evaluated) return;
+  // Kalau sedang diminta memilih label sebelum dinilai, pilihan di sini langsung dipakai untuk menilai
+  if(e.target.value&&c.items.some(m=>m.role==="label")) return chooseLabel(c,e.target.value);
+  c.label=e.target.value||undefined; render();
+};
 $("resetBtn").onclick=()=>{ if(busyId) return; delete chats[activeId]; render(); };
 $("reportBtn").onclick=()=>{ if(!isSpv) return; view=view==="report"?"chat":"report"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
 $("openLeft").onclick=()=>document.body.classList.add("show-left");
