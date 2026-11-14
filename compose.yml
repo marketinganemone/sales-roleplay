@@ -5,3 +5,5 @@ services:
     network_mode: host
     restart: unless-stopped
     env_file: .env
+    volumes:
+      - ./data:/app/data # akun sales (hash password) tetap ada saat container dibuat ulang

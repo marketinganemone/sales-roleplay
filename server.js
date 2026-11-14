@@ -2,10 +2,13 @@
 // dan menyimpan/membaca report di Google Sheets (lewat Apps Script web app).
 import http from "node:http";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { timingSafeEqual, createHmac, randomBytes } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { fetchKnowledge } from "./knowledge.js";
 import { weaknessProfile } from "./weakness.js";
+import { AccountStore } from "./accounts.js";
 
 const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SESSION_SECRET, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
 const MODEL = "claude-opus-5-5";
@@ -14,32 +17,43 @@ const INDEX = await readFile(new URL("./public/index.html", import.meta.url));
 const LOGIN = await readFile(new URL("./public/login.html", import.meta.url));
 
 // Login lewat halaman /login. Sesi disimpan di cookie bertanda tangan HMAC (tanpa database).
-// Kunci tanda tangan ikut memuat password, jadi mengganti password otomatis mengeluarkan semua sesi lama.
-const ACCOUNTS = [[TEAM_USER, TEAM_PASS, "sales"], [SPV_USER, SPV_PASS, "spv"]].filter(([u, p]) => u && p);
+// Ada dua jenis akun: akun dari .env (SPV dan akun tim bersama) dan akun pribadi tiap sales yang dibuat SPV.
+const ENV_ACCOUNTS = [[TEAM_USER, TEAM_PASS, "sales"], [SPV_USER, SPV_PASS, "spv"]].filter(([u, p]) => u && p);
+const store = new AccountStore(join(process.env.DATA_DIR || fileURLToPath(new URL("./data/", import.meta.url)), "accounts.json"), [TEAM_USER, SPV_USER]);
 // shortcut: tanpa SESSION_SECRET kunci dibuat acak saat start, jadi semua orang harus login ulang tiap restart; setel SESSION_SECRET di .env
+// Kunci ikut memuat password akun .env, jadi menggantinya mengeluarkan semua sesi lama. Akun pribadi memakai "ver" per akun.
 const SIGN_KEY = `${SESSION_SECRET || randomBytes(32).toString("hex")}|${TEAM_PASS}|${SPV_PASS}`;
 const SESSION_MS = 7 * 24 * 3600_000;
 const safeEqual = (a, b) => { const x = Buffer.from(String(a ?? "")), y = Buffer.from(String(b ?? "")); return x.length === y.length && timingSafeEqual(x, y); };
 const sign = (v) => createHmac("sha256", SIGN_KEY).update(v).digest("base64url");
+const b64 = (s) => Buffer.from(String(s)).toString("base64url");
+const unb64 = (s) => Buffer.from(String(s), "base64url").toString();
 
 function checkLogin(user, pass) {
-  for (const [u, p, role] of ACCOUNTS) if (safeEqual(user, u) && safeEqual(pass, p)) return role;
-  return null;
+  for (const [u, p, role] of ENV_ACCOUNTS) if (safeEqual(user, u) && safeEqual(pass, p)) return { role, username: u, name: null, personal: false, ver: "env" };
+  const a = store.check(user, pass);
+  return a ? { role: "sales", username: a.username, name: a.name, personal: true, ver: a.ver } : null;
 }
-function sessionCookie(req, role) {
-  const v = `${role}.${Date.now() + SESSION_MS}`;
+function sessionCookie(req, who) {
+  const v = `${who.role}.${b64(who.username)}.${who.ver}.${Date.now() + SESSION_MS}`;
   const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
   return `sid=${v}.${sign(v)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MS / 1000}${secure}`;
 }
 // Tanpa akun sama sekali (mis. saat coba di laptop) aplikasi terbuka dengan akses SPV.
-function roleOf(req) {
-  if (!ACCOUNTS.length) return "spv";
+function whoOf(req) {
+  if (!ENV_ACCOUNTS.length && !store.accounts.length) return { role: "spv", username: "lokal", name: null, personal: false };
   const m = (req.headers.cookie || "").match(/(?:^|;\s*)sid=([^;]+)/);
   if (!m) return null;
-  const [role, exp, sig] = m[1].split(".");
-  if (!sig || !safeEqual(sig, sign(`${role}.${exp}`)) || Date.now() > Number(exp)) return null;
-  return role === "spv" || role === "sales" ? role : null;
+  const [role, u64, ver, exp, sig] = m[1].split(".");
+  if (!sig || !safeEqual(sig, sign(`${role}.${u64}.${ver}.${exp}`)) || Date.now() > Number(exp)) return null;
+  const username = unb64(u64);
+  if (ver === "env") return ENV_ACCOUNTS.some(([u, , r]) => u === username && r === role) ? { role, username, name: null, personal: false } : null;
+  // Akun pribadi: harus masih aktif dan password belum direset sejak login
+  const a = store.find(username);
+  return a && a.active && a.ver === ver && role === "sales" ? { role, username, name: a.name, personal: true } : null;
 }
+// Akun pribadi selalu memakai nama akunnya; akun bersama memakai nama yang diketik
+const nameFor = (who, given) => (who?.personal ? who.name : given);
 
 // Batasi tebak password: maksimal 10 gagal per IP per 15 menit.
 const attempts = new Map();
@@ -210,7 +224,7 @@ function liveList() {
 
 const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://x");
-  const role = roleOf(req);
+  const who = whoOf(req), role = who?.role;
   try {
     if (req.method === "GET" && pathname === "/healthz") return sendJson(res, 200, { ok: true });
     if (req.method === "GET" && pathname === "/login") {
@@ -226,7 +240,7 @@ const server = http.createServer(async (req, res) => {
       if (!r) { failedLogin(ip); return sendJson(res, 401, { code: "invalid_login", error: "Username atau password salah" }); }
       attempts.delete(ip);
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "set-cookie": sessionCookie(req, r) });
-      return res.end(JSON.stringify({ role: r }));
+      return res.end(JSON.stringify({ role: r.role }));
     }
     if (req.method === "POST" && pathname === "/api/logout") {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "set-cookie": "sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" });
@@ -241,15 +255,15 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(INDEX);
     }
-    if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role });
+    if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role, name: who.name, personal: who.personal });
     // Report tim dan ringkasan coaching hanya untuk SPV
-    if ((pathname === "/api/data" || pathname === "/api/coaching" || (pathname.startsWith("/api/live") && req.method === "GET")) && role !== "spv")
+    if ((pathname === "/api/data" || pathname === "/api/coaching" || (pathname.startsWith("/api/live") && req.method === "GET") || pathname === "/api/accounts") && role !== "spv")
       return sendJson(res, 403, { code: "forbidden", error: "Report tim hanya untuk SPV" });
 
     if (req.method === "GET" && pathname === "/api/claims")
       return sendJson(res, 200, Object.fromEntries([...claims].map(([id, c]) => [id, { name: c.name }])));
     if (req.method === "POST" && pathname === "/api/claims") {
-      const { personaId, name, action } = await readBody(req, 10_000);
+      const body = await readBody(req, 10_000), { personaId, action } = body, name = nameFor(who, body.name);
       if (typeof personaId !== "string" || !/^[A-Za-z0-9-]{1,40}$/.test(personaId) || typeof name !== "string" || !name.trim() || name.length > 40)
         return sendJson(res, 400, { code: "invalid", error: "Data klaim tidak valid" });
       const cur = claims.get(personaId), key = keyOf(name);
@@ -269,6 +283,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && pathname === "/api/live") {
       const b = await readBody(req);
+      b.salesName = nameFor(who, b.salesName);
       if (!validLive(b)) return sendJson(res, 400, { code: "invalid", error: "Data sesi live tidak valid" });
       const prev = live.get(b.id);
       live.set(b.id, { ...prev, id: b.id, salesName: b.salesName.trim(), persona: b.persona, personaId: String(b.personaId || ""), label: b.label ? String(b.label).slice(0, 30) : "",
@@ -300,10 +315,22 @@ const server = http.createServer(async (req, res) => {
 
     // Kelemahan seorang sales dari riwayatnya; kalau Sheets bermasalah, latihan tetap jalan tanpa mode adaptif
     if (req.method === "GET" && pathname === "/api/weakness") {
-      const name = new URL(req.url, "http://x").searchParams.get("name") || "";
+      const name = nameFor(who, new URL(req.url, "http://x").searchParams.get("name") || "");
       if (!name.trim() || name.length > 40) return sendJson(res, 400, { code: "invalid", error: "Nama tidak valid" });
       try { return sendJson(res, 200, { profile: weaknessProfile((await reportData()).sessions, keyOf(name)) }); }
       catch (err) { console.error("Profil kelemahan gagal:", err.message); return sendJson(res, 200, { profile: null }); }
+    }
+    if (req.method === "GET" && pathname === "/api/accounts") return sendJson(res, 200, store.list());
+    if (req.method === "POST" && pathname === "/api/accounts") {
+      const { action, name, username, active } = await readBody(req, 10_000);
+      if (action === "create") {
+        // Nama juga harus unik, karena report dikelompokkan per nama
+        if (store.accounts.some((x) => keyOf(x.name) === keyOf(String(name || "")))) return sendJson(res, 409, { code: "taken", error: "Sudah ada akun dengan nama itu" });
+        return sendJson(res, 200, { password: store.create(name, username) });
+      }
+      if (action === "reset") return sendJson(res, 200, { password: store.reset(username) });
+      if (action === "toggle") { store.setActive(username, active); return sendJson(res, 200, { ok: true }); }
+      return sendJson(res, 400, { code: "invalid", error: "Aksi tidak dikenal" });
     }
     if (req.method === "GET" && pathname === "/api/knowledge") {
       const k = await getKnowledge(new URL(req.url, "http://x").searchParams.has("refresh"));
@@ -315,6 +342,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && pathname === "/api/sessions") {
       const rec = await readBody(req);
+      if (who.personal) Object.assign(rec, { salesName: who.name, salesKey: keyOf(who.name), username: who.username });
       if (typeof rec.salesName !== "string" || !rec.salesName.trim() || rec.salesName.length > 40 || typeof rec.eval !== "object" || !Number.isFinite(rec.createdAt))
         return sendJson(res, 400, { code: "invalid", error: "Data sesi tidak valid" });
       await sheets("addSession", rec);

@@ -63,6 +63,19 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .left-foot{padding:12px 18px;border-top:1px solid var(--line)}
 .left-foot{display:flex;flex-direction:column;gap:8px}
 .spv .me-card,.spv #aiLeadBtn{display:none!important}
+.acc-wrap{display:flex;flex-direction:column;gap:14px;max-width:860px;margin:0 auto}
+.acc-row{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.acc-row label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px}
+.acc-input{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:9px;padding:9px 11px;width:100%}
+.acc-input:focus-visible{outline:2px solid var(--accent);outline-offset:1px;background:var(--app)}
+.acc-pw{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;background:var(--accent-soft)}
+.acc-code{font:600 22px var(--f-mono);letter-spacing:.08em;background:var(--app);padding:8px 16px;border-radius:9px}
+.acc-err{background:var(--hot-soft);color:var(--bad);border-radius:10px;padding:10px 14px}
+.acc-scroll{overflow-x:auto}
+.acc-table{border-collapse:collapse;width:100%;font-size:13.5px}
+.acc-table th,.acc-table td{border-bottom:1px solid var(--line);padding:10px 6px;text-align:left;vertical-align:middle}
+.acc-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+@media (max-width:720px){.acc-row{grid-template-columns:1fr}}
 .ai-btn{margin:0 18px 10px;border-style:dashed;color:var(--accent)}
 .ai-chip{font:600 10px var(--f-body);background:var(--t-blue);color:var(--c-blue);border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:middle}
 .label-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
@@ -182,7 +195,7 @@ body{margin:0}
     <div class="label"><span>Leads masuk</span><span id="leadCount"></span></div>
     <button class="btn ai-btn" id="aiLeadBtn" hidden>＋ Lead acak (AI)</button>
     <div class="leads" id="leads"></div>
-    <div class="left-foot"><button class="btn" id="liveBtn" hidden>Monitor live</button><button class="btn" id="reportBtn" hidden>Lihat report tim</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
+    <div class="left-foot"><button class="btn" id="liveBtn" hidden>Monitor live</button><button class="btn" id="akunBtn" hidden>Kelola akun</button><button class="btn" id="reportBtn" hidden>Lihat report tim</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
   </aside>
 
   <!-- TENGAH: chat -->
@@ -339,6 +352,48 @@ async function releaseLead(p){
   await loadClaims(); render();
 }
 
+
+// ===== Kelola akun sales (SPV) =====
+let ACCOUNTS_LIST=null, accountMsg=null;
+async function loadAccounts(){
+  try{ ACCOUNTS_LIST=await api("/api/accounts"); }catch(e){ accountMsg={type:"err",text:e.message||"Akun gagal dimuat."}; }
+  if(view==="akun") renderAccounts();
+}
+const slugUser=n=>n.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"").slice(0,20);
+async function accountAction(body){
+  try{ const r=await api("/api/accounts",body); accountMsg=r.password?{type:"pw",user:body.username,text:r.password}:null; }
+  catch(e){ accountMsg={type:"err",text:e.message||"Gagal menyimpan."}; }
+  await loadAccounts();
+}
+function renderAccounts(){
+  $("chatTitle").textContent="Kelola akun sales"; $("chatSub").textContent="Tiap sales login dengan akunnya sendiri, jadi nama di report, monitor, dan latihan adaptif tidak bisa tertukar.";
+  $("composerWrap").hidden=true; $("typingRow").hidden=true; $("center").querySelector(".chat-actions").hidden=true;
+  const nameIn=el("input",{id:"accName",className:"acc-input",placeholder:"mis. Dewi Lestari",maxLength:40,required:true});
+  const userIn=el("input",{id:"accUser",className:"acc-input",placeholder:"mis. dewi",maxLength:30,required:true,autocapitalize:"none",spellcheck:false});
+  nameIn.oninput=()=>{ if(!userIn.dataset.touched) userIn.value=slugUser(nameIn.value); };
+  userIn.oninput=()=>{ userIn.dataset.touched="1"; };
+  const form=el("form",{className:"card"},el("h3",{textContent:"Tambah sales"}),
+    el("div",{className:"acc-row"},el("label",{htmlFor:"accName"},"Nama lengkap",nameIn),el("label",{htmlFor:"accUser"},"Username",userIn),
+      el("button",{className:"btn primary",type:"submit",textContent:"Buat akun"})));
+  form.onsubmit=e=>{ e.preventDefault(); accountAction({action:"create",name:nameIn.value.trim(),username:userIn.value.trim().toLowerCase()}); };
+  const msg=accountMsg?.type==="pw"?el("div",{className:"card acc-pw"},
+      el("div",{},el("b",{textContent:`Password untuk ${accountMsg.user}`}),el("div",{className:"sub",textContent:"Catat dan kirim ke sales sekarang. Password ini hanya ditampilkan sekali."})),
+      el("code",{className:"acc-code",textContent:accountMsg.text}),
+      el("button",{className:"btn",textContent:"Salin",onclick:async e=>{ try{ await navigator.clipboard.writeText(accountMsg.text); e.target.textContent="Tersalin"; }catch{ e.target.textContent="Salin manual"; } }}))
+    :accountMsg?.type==="err"?el("div",{className:"acc-err",role:"alert",textContent:accountMsg.text}):null;
+  const rows=(ACCOUNTS_LIST||[]).map(a=>el("tr",{},
+    el("td",{},el("b",{textContent:a.name})), el("td",{className:"muted",textContent:a.username}),
+    el("td",{},el("span",{className:"pill "+(a.active?"good":"bad"),textContent:a.active?"Aktif":"Nonaktif"})),
+    el("td",{},el("div",{className:"acc-actions"},
+      el("button",{className:"btn",textContent:"Reset password",onclick:()=>{ if(confirm(`Reset password ${a.name}? Password lama langsung tidak berlaku.`)) accountAction({action:"reset",username:a.username}); }}),
+      el("button",{className:"btn",textContent:a.active?"Nonaktifkan":"Aktifkan",onclick:()=>{ if(a.active&&!confirm(`Nonaktifkan akun ${a.name}? Ia langsung keluar dan tidak bisa login.`)) return; accountAction({action:"toggle",username:a.username,active:!a.active}); }})))));
+  const table=ACCOUNTS_LIST===null?el("p",{className:"muted",textContent:"Memuat akun…"})
+    :!rows.length?el("div",{className:"card muted",textContent:"Belum ada akun sales. Tambahkan dari form di atas, lalu kirim username dan password ke masing-masing sales."})
+    :el("div",{className:"card"},el("h3",{textContent:`Akun sales (${rows.length})`}),el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},
+      el("thead",{},el("tr",{},...["Nama","Username","Status",""].map(t=>el("th",{textContent:t})))),el("tbody",{},rows))));
+  $("thread").replaceChildren(el("div",{className:"acc-wrap"},form,msg,table));
+}
+
 // ===== Monitor live (SPV) =====
 // Browser sales mengirim progres chat ke server; SPV memantau dan server menghitung skor sementara
 function pushLive(c){
@@ -443,7 +498,9 @@ function liveCard(x){
 }
 // Tombol report tim hanya muncul untuk akun SPV (server juga menolak akun sales)
 let isSpv=false;
-api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=$("liveBtn").hidden=!isSpv; $("roleLabel").textContent=isSpv?"Masuk sebagai SPV":"Masuk sebagai tim sales"; if(isSpv){ document.body.classList.add("spv"); view="live"; render(); } }).catch(()=>{});
+api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=$("liveBtn").hidden=$("akunBtn").hidden=!isSpv;
+  // Akun pribadi: nama dikunci sesuai akun (server juga memakai nama ini)
+  if(j.personal){ $("salesName").value=j.name; $("salesName").readOnly=true; document.querySelector('.me-card label').textContent="Akun kamu"; store.set("salesName",j.name); syncMe(); render(); } $("roleLabel").textContent=isSpv?"Masuk sebagai SPV":"Masuk sebagai tim sales"; if(isSpv){ document.body.classList.add("spv"); view="live"; render(); } }).catch(()=>{});
 $("logoutBtn").onclick=async()=>{ try{ await fetch("/api/logout",{method:"POST"}); }catch{} location.href="/login"; };
 
 // ===== render =====
@@ -526,7 +583,7 @@ function renderChat(){
 function setComposer(on){ $("input").disabled=!on; $("sendBtn").disabled=!on; $("input").placeholder=on?"Tulis balasan sebagai sales…":"Tulis pesan…"; }
 
 function render(){
-  $("app").classList.toggle("report-mode",view==="report"||view==="live");
+  $("app").classList.toggle("report-mode",view==="report"||view==="live"||view==="akun");
   $("reportBtn").textContent=!isSpv&&view==="report"?"Kembali ke chat":"Lihat report tim";
   $("liveBtn").textContent=!isSpv&&view==="live"?"Kembali ke chat":"Monitor live";
   syncStream();
@@ -534,6 +591,7 @@ function render(){
   if(view==="report"){ renderReport(); return; }
   if(view==="live"){ renderLive(); return; }
   if(view==="watch"){ renderWatch(); return; }
+  if(view==="akun"){ renderAccounts(); return; }
   $("composerWrap").hidden=false; $("center").querySelector(".chat-actions").hidden=false;
   renderChat(); renderProfile();
 }
@@ -656,6 +714,7 @@ $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.
 $("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; askLabel(c); };
 $("aiLeadBtn").onclick=generateLead;
 $("resetBtn").onclick=()=>{ if(busyId) return; delete chats[activeId]; render(); };
+$("akunBtn").onclick=()=>{ if(!isSpv) return; view="akun"; accountMsg=null; document.body.classList.remove("show-left"); loadAccounts(); render(); };
 $("liveBtn").onclick=()=>{ if(!isSpv) return; view="live"; document.body.classList.remove("show-left"); render(); };
 $("reportBtn").onclick=()=>{ if(!isSpv) return; view=view==="report"&&!isSpv?"chat":"report"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
 $("openLeft").onclick=()=>document.body.classList.add("show-left");
