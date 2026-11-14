@@ -3,6 +3,8 @@
 
 // gid tiap tab tetap sama walau tab diganti nama; ganti di sini kalau tab dihapus lalu dibuat ulang.
 const TABS = { kendala: "1970990731", kasus: "1434960570", persona: "836920401" };
+// Tab tambahan: kalau dihapus atau gagal dibaca, aplikasi tetap jalan memakai bawaan di halaman
+const OPTIONAL_TABS = { jebakan: "936403792", fakta: "1929462601" };
 
 // CSV sesuai RFC 4180: field boleh dikutip, berisi koma, kutip ganda ("") dan baris baru.
 export function parseCsv(text) {
@@ -42,7 +44,7 @@ export function expandCaseRefs(s) {
   return out;
 }
 
-export function buildKnowledge({ kendala, kasus, persona }) {
+export function buildKnowledge({ kendala, kasus, persona, jebakan = [], fakta = [] }) {
   const [kh, ...kr] = kendala;
   const [ch, ...cr] = kasus;
   const [ph, ...pr] = persona;
@@ -100,17 +102,31 @@ export function buildKnowledge({ kendala, kasus, persona }) {
       rubrik.push({ aspek: r[0].trim(), deskripsi: (r[1] || "").trim(), skor1: (r[2] || "").trim(), skor3: (r[3] || "").trim(), skor5: (r[4] || "").trim() });
     }
   }
-  return { personas: personaList, kendala: kendalaList, kasus: kasusList, rubrik };
+  const [jh, ...jr] = jebakan, [fh, ...fr] = fakta;
+  const jebakanList = jh ? jr.map((r) => ({
+    pertanyaan: byHeader(jh, r, "Pertanyaan jebakan"), diuji: byHeader(jh, r, "Yang diuji"),
+    arah: byHeader(jh, r, "Arah jawaban"), hindari: byHeader(jh, r, "Jangan dilakukan"),
+  })).filter((j) => j.pertanyaan) : [];
+  const faktaList = fh ? fr.map((r) => {
+    const status = byHeader(fh, r, "Status");
+    return { fakta: byHeader(fh, r, "Fakta"), nilai: byHeader(fh, r, "Nilai"), status, terverifikasi: /^terverifikasi/i.test(status) };
+  }).filter((f) => f.fakta) : [];
+  return { personas: personaList, kendala: kendalaList, kasus: kasusList, rubrik, jebakan: jebakanList, fakta: faktaList };
+}
+
+async function fetchTab(sheetId, name, gid) {
+  const r = await fetch(`https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`);
+  const type = r.headers.get("content-type") || "";
+  // Sheet yang tidak dibagikan mengembalikan halaman login HTML, bukan CSV
+  if (!r.ok || !type.includes("text/csv")) throw new Error(`Tab ${name} tidak bisa dibaca (${r.status}). Pastikan sheet dibagikan "siapa saja yang punya link".`);
+  return parseCsv(await r.text());
 }
 
 export async function fetchKnowledge(sheetId) {
-  const entries = await Promise.all(Object.entries(TABS).map(async ([name, gid]) => {
-    const r = await fetch(`https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`);
-    const type = r.headers.get("content-type") || "";
-    // Sheet yang tidak dibagikan mengembalikan halaman login HTML, bukan CSV
-    if (!r.ok || !type.includes("text/csv")) throw new Error(`Tab ${name} tidak bisa dibaca (${r.status}). Pastikan sheet dibagikan "siapa saja yang punya link".`);
-    return [name, parseCsv(await r.text())];
-  }));
+  const optional = Object.entries(OPTIONAL_TABS).map(async ([name, gid]) => [name, await fetchTab(sheetId, name, gid).catch(() => [])]);
+  const entries = await Promise.all([...optional, ...Object.entries(TABS).map(async ([name, gid]) => {
+    return [name, await fetchTab(sheetId, name, gid)];
+  })]);
   const k = buildKnowledge(Object.fromEntries(entries));
   if (!k.personas.length || !k.kendala.length) throw new Error("Sheet pengetahuan terbaca tapi persona/kendala kosong. Cek nama kolom header.");
   return k;

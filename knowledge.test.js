@@ -32,3 +32,13 @@ test("buildKnowledge: persona berhenti di baris kosong, rubrik dibaca setelah he
   assert.equal(k.kasus[0].pelajaran, "Gali budget");
   assert.deepEqual(k.rubrik, [{ aspek: "Probing", deskripsi: "Menggali", skor1: "Tidak", skor3: "1", skor5: "2+" }]);
 });
+
+test("buildKnowledge: tab jebakan & fakta opsional, status terverifikasi dikenali", () => {
+  const base = { kendala: [["ID"]], kasus: [["ID Kasus"]], persona: [["ID Persona"]] };
+  assert.deepEqual(buildKnowledge(base).jebakan, []);
+  const k = buildKnowledge({ ...base,
+    jebakan: [["ID", "Pertanyaan jebakan", "Yang diuji", "Arah jawaban yang benar (DRAFT)", "Jangan dilakukan"], ["J01", "Pasti balik modal?", "ROI", "Beri rentang", "Menjamin"], ["", "", "", "", ""]],
+    fakta: [["Fakta", "Nilai / penjelasan", "Status (Terverifikasi / Perlu dicek SPV)", "Sumber"], ["Royalty", "5%", "Terverifikasi", "-"], ["BEP", "6-8 bln", "Perlu dicek SPV", "-"]] });
+  assert.deepEqual(k.jebakan, [{ pertanyaan: "Pasti balik modal?", diuji: "ROI", arah: "Beri rentang", hindari: "Menjamin" }]);
+  assert.deepEqual(k.fakta.map((f) => [f.fakta, f.terverifikasi]), [["Royalty", true], ["BEP", false]]);
+});

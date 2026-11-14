@@ -235,7 +235,7 @@ const PRODUK = `Anemone Indonesia: franchise bimbel calistung (baca-tulis-hitung
 Fakta dan strategi yang boleh dipakai sales ada di panduan handling dari database tim di bawah. Angka promo/fee di kasus lama bukan harga resmi saat ini.
 Jika sales menyebut angka spesifik, nilai dari kejujuran dan cara menyampaikan (pakai rentang/data, tidak menjamin), bukan dari benar-salah angkanya.`;
 
-// Pertanyaan jebakan belum ada di sheet, jadi masih dari bank ini.
+// Cadangan kalau tab "5. Pertanyaan Jebakan" di sheet kosong atau gagal dibaca.
 const JEBAKAN = [
   "Jadi pasti balik modal dalam 6 bulan kan? Bisa dijamin tertulis di kontrak?",
   "Kalau saya pakai nama sendiri tapi pakai metode kalian, bisa lebih murah?",
@@ -261,6 +261,14 @@ const TINTS=["peach","blue","mint","yellow","cyan"];
 let K=null, PERSONAS=[], knowledgeError="";
 const kendalaById=id=>K?.kendala.find(k=>k.id===id);
 const isReroute=k=>/reroute/i.test(k?.recoverability||"");
+const jebakanBank=()=>K?.jebakan?.length?K.jebakan.map(j=>j.pertanyaan):JEBAKAN;
+// Fakta dari tab "6. Fakta Produk": hanya yang Terverifikasi boleh dipakai coach untuk menyalahkan angka sales
+const produkText=()=>PRODUK+(K?.fakta?.length?`
+
+FAKTA PRODUK DARI DATABASE TIM:
+${K.fakta.map(f=>`- ${f.fakta}: ${f.nilai} [${f.terverifikasi?"Terverifikasi":"belum diverifikasi"}]`).join("\n")}
+Hanya fakta bertanda Terverifikasi yang boleh dipakai untuk menyalahkan angka yang disebut sales. Fakta lain hanya acuan arah.`:"");
+const jebakanGuide=c=>(K?.jebakan||[]).filter(j=>c.jebakan.includes(j.pertanyaan)).map(j=>`- "${j.pertanyaan}" menguji ${j.diuji}. Arah jawaban benar: ${j.arah} Jangan: ${j.hindari}`).join("\n");
 // Label status lead yang dipilih sales setelah chat; mengikuti tag next step di database tim.
 const LABELS=[
   ["Hot","Modal dan pengelola jelas, siap tanda minat atau survey dalam waktu dekat."],
@@ -670,7 +678,7 @@ async function start(p,mode="chat"){
   const ulang=prof?pool.filter(k=>mentions(prof.kendalaLemah,k)):[];
   const extra=[...pick(ulang,lvl.extra),...pick(pool.filter(k=>!ulang.includes(k)),lvl.extra)].slice(0,lvl.extra);
   const kendalaList=[...(utama?[utama]:[]),...(reroute?[]:extra),...(mode==="followup"&&p.kategoriId!=="K11"?[kendalaById("K11")].filter(Boolean):[])];
-  const jebakan=reroute?[]:[...(prof?.jebakanGagal||[]),...pick(JEBAKAN,lvl.jebakan)].filter((x,i,a)=>a.indexOf(x)===i).slice(0,lvl.jebakan);
+  const jebakan=reroute?[]:[...(prof?.jebakanGagal||[]),...pick(jebakanBank(),lvl.jebakan)].filter((x,i,a)=>a.indexOf(x)===i).slice(0,lvl.jebakan);
   const c=chats[p.id]={persona:p,diff:lvl,salesName:salesName(),kendalaList,kendala:kendalaList.map(k=>k.kategori),
     id:crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),jebakan,adaptif:prof,mode,transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
   // Pesan pembuka diambil apa adanya dari sheet, jadi tidak perlu memanggil AI
@@ -812,13 +820,15 @@ function evalPrompt(c){
   return `Kamu adalah sales coach senior untuk penjualan franchise. Nilai performa SALES dalam roleplay chat berikut secara jujur dan spesifik, memakai panduan dan kasus nyata dari database tim. Tulis dalam bahasa Indonesia.
 
 PRODUK:
-${PRODUK}
+${produkText()}
 
 LEAD (persona ${p.id}): ${p.nama}. ${p.latar} Tingkat kesulitan: ${c.diff.label}.
 KRITERIA SUKSES ROLEPLAY INI: ${p.kriteriaSukses}
 KENDALA TERSEMBUNYI: ${p.kendalaTersembunyi}
 KATEGORI KENDALA YANG DIMAINKAN: ${c.kendala.join("; ")||"tidak ada (lead panas)"}
-PERTANYAAN JEBAKAN yang disiapkan: ${c.jebakan.join("; ")||"tidak ada"}
+PERTANYAAN JEBAKAN yang disiapkan: ${c.jebakan.join("; ")||"tidak ada"}${jebakanGuide(c)?`
+PANDUAN JEBAKAN DARI DATABASE TIM (draft SPV):
+${jebakanGuide(c)}`:""}
 
 PANDUAN HANDLING DARI DATABASE TIM (contoh respons masih draft SPV, jadi pakai sebagai arah, bukan kalimat wajib):
 ${c.kendalaList.map(k=>`[${k.id}] ${k.kategori}

@@ -106,7 +106,7 @@ Persona lead, kategori kendala (strategi handling, contoh respons, probing, next
 - Judul kolom header dipakai untuk mencocokkan data, jadi kolom boleh ditambah atau digeser, asal judul kolom yang sudah ada tidak diganti.
 - Tab dicari lewat gid di `knowledge.js`. Kalau tab dihapus lalu dibuat ulang, perbarui gid-nya.
 - Pesan pembuka lead diambil apa adanya dari kolom "Kalimat pembuka lead".
-- Pertanyaan jebakan dan teks produk masih ada di `public/index.html` (`JEBAKAN`, `PRODUK`).
+- Tab **5. Pertanyaan Jebakan** (pertanyaan, yang diuji, arah jawaban benar, jangan dilakukan) dipakai lead dan coach. Tab **6. Fakta Produk** dipakai coach; hanya fakta berstatus **Terverifikasi** yang boleh dipakai untuk menyalahkan angka sales. Dua tab ini opsional: kalau dihapus, aplikasi memakai bank jebakan bawaan di `public/index.html`.
 
 ```bash
 npm test   # tes parser CSV dan pembacaan sheet
