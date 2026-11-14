@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { timingSafeEqual, createHmac, randomBytes } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { fetchKnowledge } from "./knowledge.js";
+import { weaknessProfile } from "./weakness.js";
 
 const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SESSION_SECRET, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
 const MODEL = "claude-opus-5-5";
@@ -128,6 +129,13 @@ async function getKnowledge(force) {
     if (!knowledge) throw Object.assign(err, { status: 502 });
   }
   return knowledge;
+}
+
+// Data report di Sheets disimpan 60 detik; dikosongkan setiap ada sesi atau coaching baru
+let reportCache = null, reportCacheAt = 0;
+async function reportData() {
+  if (!reportCache || Date.now() - reportCacheAt > 60_000) { reportCache = await sheets("list"); reportCacheAt = Date.now(); }
+  return reportCache;
 }
 
 async function sheets(action, data) {
@@ -290,12 +298,19 @@ const server = http.createServer(async (req, res) => {
       catch (err) { return claudeError(res, err); }
     }
 
+    // Kelemahan seorang sales dari riwayatnya; kalau Sheets bermasalah, latihan tetap jalan tanpa mode adaptif
+    if (req.method === "GET" && pathname === "/api/weakness") {
+      const name = new URL(req.url, "http://x").searchParams.get("name") || "";
+      if (!name.trim() || name.length > 40) return sendJson(res, 400, { code: "invalid", error: "Nama tidak valid" });
+      try { return sendJson(res, 200, { profile: weaknessProfile((await reportData()).sessions, keyOf(name)) }); }
+      catch (err) { console.error("Profil kelemahan gagal:", err.message); return sendJson(res, 200, { profile: null }); }
+    }
     if (req.method === "GET" && pathname === "/api/knowledge") {
       const k = await getKnowledge(new URL(req.url, "http://x").searchParams.has("refresh"));
       return sendJson(res, 200, { ...k, loadedAt: knowledgeAt });
     }
     if (req.method === "GET" && pathname === "/api/data") {
-      const { sessions, coaching } = await sheets("list");
+      const { sessions, coaching } = await reportData();
       return sendJson(res, 200, { sessions, coaching });
     }
     if (req.method === "POST" && pathname === "/api/sessions") {
@@ -303,12 +318,14 @@ const server = http.createServer(async (req, res) => {
       if (typeof rec.salesName !== "string" || !rec.salesName.trim() || rec.salesName.length > 40 || typeof rec.eval !== "object" || !Number.isFinite(rec.createdAt))
         return sendJson(res, 400, { code: "invalid", error: "Data sesi tidak valid" });
       await sheets("addSession", rec);
+      reportCache = null;
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/coaching") {
       const c = await readBody(req);
       if (typeof c.key !== "string" || !/^[a-z0-9-]{1,60}$/.test(c.key)) return sendJson(res, 400, { code: "invalid", error: "Key tidak valid" });
       await sheets("setCoaching", c);
+      reportCache = null;
       return sendJson(res, 200, { ok: true });
     }
     sendJson(res, 404, { error: "Tidak ditemukan" });

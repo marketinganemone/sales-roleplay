@@ -556,6 +556,11 @@ ${c.jebakan.length?`
 PERTANYAAN JEBAKAN yang harus kamu lontarkan di momen yang pas (satu per pesan, sesuaikan kata-katanya dengan alur chat). Pastikan semuanya muncul sebelum kamu memutuskan:
 ${c.jebakan.map(k=>"- "+k).join("\n")}
 `:""}
+${c.adaptif?`
+TARGET LATIHAN (rahasia, jangan pernah disebut): dari sesi-sesi sebelumnya, sales ini lemah di ${adaptLine(c.adaptif)}
+Uji kelemahan itu secara natural sepanjang percakapan:
+${c.adaptif.lemah.map(l=>ADAPT_HINT[l.key]).filter(Boolean).join("\n")}
+`:""}
 ATURAN:
 - Kamu sudah mengirim pesan pembuka: "${p.kalimatPembuka}". Lanjutkan dari situ.
 - Balas singkat seperti chat WhatsApp (1–3 kalimat), bahasa Indonesia sehari-hari sesuai karaktermu.
@@ -565,16 +570,40 @@ ATURAN:
 - Hanya tulis isi chat. Tanpa label nama, narasi, atau aksi dalam kurung.`;
 }
 
+// ===== Latihan adaptif: lead menguji kelemahan sales dari sesi-sesi sebelumnya =====
+const ADAPT_HINT={
+  rapport:"- Empati & validasi: tunjukkan kekhawatiranmu secara emosional, dan jadi lebih dingin kalau sales langsung menjawab tanpa mengakui perasaanmu.",
+  discovery:"- Probing: jangan sukarela memberi info penting. Ungkap kondisi, budget, dan kendalamu hanya kalau ditanya dengan pertanyaan terbuka yang tepat.",
+  objection:"- Handling objection: lontarkan keberatanmu dengan tegas dan ulangi kalau jawabannya umum atau tanpa bukti.",
+  jebakan:"- Pertanyaan jebakan: tekan sales dengan pertanyaan jebakan dan kejar kalau jawabannya mengambang atau menjanjikan hal berlebihan.",
+  product:"- Product knowledge: minta penjelasan detail tentang metode, dukungan pusat, dan alasan nilai franchise sebanding dengan biayanya.",
+  closing:"- Next step & komitmen: tetap menggantung dan jangan menawarkan langkah berikutnya sendiri. Setuju hanya kalau sales mengajukan next step yang spesifik (waktu dan aksi).",
+  komunikasi:"- Gaya komunikasi: balas singkat dan cepat bosan kalau pesan sales panjang, kaku, atau penuh istilah."
+};
+async function getWeakness(){
+  if(!salesName()) return null;
+  // Tunggu paling lama 4 detik; kalau lambat, latihan jalan tanpa mode adaptif
+  try{ return (await Promise.race([api("/api/weakness?name="+encodeURIComponent(salesName())),new Promise(r=>setTimeout(()=>r({}),4000))])).profile||null; }
+  catch{ return null; }
+}
+const mentions=(names,k)=>names.some(n=>{ const a=n.toLowerCase(), b=k.kategori.toLowerCase(); return a.includes(b)||b.includes(a); });
+const adaptLine=a=>`${a.lemah.map(l=>`${l.label} (rata-rata ${l.rata}/5)`).join(", ")}.${a.masalah.length?` Masalah yang sering muncul: ${a.masalah.join("; ")}.`:""}`;
+
 async function start(p){
   const utama=kendalaById(p.kategoriId), reroute=isReroute(utama), lvl=levelOf(p.level);
   // Lead bukan calon mitra (orang tua murid, pencari kerja) tidak diberi kendala tambahan atau jebakan franchise
   const pool=K.kendala.filter(k=>k.id!==p.kategoriId&&k.id!=="K11"&&!isReroute(k));
-  const kendalaList=[...(utama?[utama]:[]),...(reroute?[]:pick(pool,lvl.extra))];
+  const prof=reroute?null:await getWeakness();
+  // Kendala dan jebakan yang dulu gagal ditangani sales ini diprioritaskan muncul lagi
+  const ulang=prof?pool.filter(k=>mentions(prof.kendalaLemah,k)):[];
+  const extra=[...pick(ulang,lvl.extra),...pick(pool.filter(k=>!ulang.includes(k)),lvl.extra)].slice(0,lvl.extra);
+  const kendalaList=[...(utama?[utama]:[]),...(reroute?[]:extra)];
+  const jebakan=reroute?[]:[...(prof?.jebakanGagal||[]),...pick(JEBAKAN,lvl.jebakan)].filter((x,i,a)=>a.indexOf(x)===i).slice(0,lvl.jebakan);
   const c=chats[p.id]={persona:p,diff:lvl,salesName:salesName(),kendalaList,kendala:kendalaList.map(k=>k.kategori),
-    id:crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),jebakan:reroute?[]:pick(JEBAKAN,lvl.jebakan),transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
+    id:crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),jebakan,adaptif:prof,transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
   // Pesan pembuka diambil apa adanya dari sheet, jadi tidak perlu memanggil AI
   const m={role:"lead",text:p.kalimatPembuka,t:Date.now()};
-  c.items.push({role:"note",text:"Lead baru masuk"},m); c.transcript.push(m);
+  c.items.push({role:"note",text:prof?`Lead baru masuk · Latihan adaptif: lead ini akan menguji ${prof.lemah.map(l=>l.label).join(" dan ")} (dari ${prof.jumlahSesi} sesi terakhirmu)`:"Lead baru masuk"},m); c.transcript.push(m);
   render(); $("input").focus(); pushLive(c);
 }
 
@@ -666,12 +695,13 @@ async function generateLead(){
   const kasus=K.kasus.filter(k=>kat&&k.kategoriId===kat.id).slice(0,5);
   const contoh=Object.fromEntries(PERSONA_FIELDS.map(f=>[f,K.personas[0]?.[f]||""]));
   btn.disabled=true; btn.textContent="Membuat lead…";
+  const prof=await getWeakness();
   try{
     const p=await sample.json(`Buat SATU persona lead fiktif untuk latihan roleplay tim sales franchise Anemone Indonesia (bimbel calistung "Cara Baca Ajaib"). Persona harus realistis untuk Indonesia dan berbeda dari persona yang sudah ada: ${PERSONAS.map(x=>x.nama).join("; ")}.
 
 Kategori kendala utama: ${kat?`${kat.id} ${kat.kategori}. ${kat.definisi} Contoh ucapan lead: ${kat.sinyal}`:"tidak ada kendala besar (lead panas yang siap closing; tantangannya menjaga momentum dan kejelasan proses)"}
 Tingkat kesulitan: ${level}.
-${kasus.length?`Kasus nyata sebagai inspirasi (jangan disalin persis):\n${kasus.map(k=>`- ${k.profil}: ${k.ucapan}`).join("\n")}\n`:""}
+${prof?`Sales yang akan latihan lemah di ${prof.lemah.map(l=>l.label).join(" dan ")}. Buat persona yang secara natural menantang kelemahan itu.\n`:""}${kasus.length?`Kasus nyata sebagai inspirasi (jangan disalin persis):\n${kasus.map(k=>`- ${k.profil}: ${k.ucapan}`).join("\n")}\n`:""}
 Contoh format dari database tim: ${JSON.stringify(contoh)}
 
 Balas HANYA JSON dengan field persis ini: {"nama":"Panggilan, deskripsi singkat (mis. 'Bu Rini, guru honorer')","latar":"1 kalimat latar belakang, boleh sebut umur dan kota","gaya":"gaya komunikasi","kendalaUcap":"yang diucapkan terang-terangan","kendalaTersembunyi":"kekhawatiran yang tidak diucapkan","pemicuTerbuka":"hal yang membuat lead terbuka","pemicuTertutup":"hal yang membuat lead menutup diri","kalimatPembuka":"pesan WhatsApp pertama lead ke sales","kriteriaSukses":"apa yang harus dicapai sales di roleplay ini"}`,{mode:"quick"});
@@ -715,7 +745,9 @@ ${kasus.map(k=>`- ${k.id} (${k.hasil}): ${k.pelajaran}`).join("\n")||"-"}
 TRANSKRIP:
 ${chat}
 
-LABEL STATUS LEAD
+${c.adaptif?`TARGET LATIHAN SESI INI (kelemahan sales ini di sesi-sesi sebelumnya): ${adaptLine(c.adaptif)} Nilai apakah sales membaik di aspek-aspek ini dibanding rata-ratanya.
+
+`:""}LABEL STATUS LEAD
 Sales melabeli lead ini sebagai: ${c.label||"-"}
 Definisi label tim:
 ${LABELS.map(([n,d])=>`- ${n}: ${d}`).join("\n")}
@@ -739,7 +771,8 @@ Balas HANYA dengan satu objek JSON persis dengan bentuk ini:
  "jebakan": [{"pertanyaan":"...","nilai":"lolos"|"kurang"|"terjebak"|"tidak muncul","catatan":"..."}],
  "kekuatan": ["maks 3 poin spesifik"],
  "perbaikan": [{"masalah":"...","kutipan":"kalimat sales yang bermasalah, persis dari transkrip, atau kosong","contoh_lebih_baik":"contoh kalimat yang lebih baik, mengikuti strategi dan contoh respons di panduan"}],
- "label": {"benar":"salah satu label di atas","tepat":true|false,"catatan":"alasan singkat"},
+${c.adaptif?` "progres": [{"aspek":"nama aspek target","status":"membaik"|"sama"|"memburuk","catatan":"satu kalimat bukti dari transkrip"}],
+`:""} "label": {"benar":"salah satu label di atas","tepat":true|false,"catatan":"alasan singkat"},
  "fokus_latihan": "satu kalimat: hal paling penting untuk dilatih berikutnya"
 }
 Masukkan kendala tersembunyi persona sebagai salah satu item "kendala". Berikan 2–4 poin perbaikan, urut dari yang paling berdampak.`;
@@ -775,6 +808,7 @@ function evalCard(rec,withTranscript){
       el("div",{style:"text-align:right"},el("div",{className:"score",textContent:s}),el("span",{className:"pill "+hasilTone,textContent:ev.hasil||"-"}))),
     dimBars(ev.dimensi),
     ev.label?el("div",{},el("b",{textContent:"Label lead: "}),`${rec.label||"-"} `,el("span",{className:"pill "+(ev.label.tepat?"good":"bad"),textContent:ev.label.tepat?"tepat":`seharusnya ${ev.label.benar}`}),ev.label.catatan?el("div",{className:"muted",textContent:ev.label.catatan}):null):null,
+    (ev.progres||[]).length?el("div",{},el("h3",{textContent:"Progres kelemahan"}),el("ul",{className:"list",style:"margin-top:6px"},ev.progres.map(g=>el("li",{},el("span",{},g.aspek,g.catatan?el("div",{className:"muted",textContent:g.catatan}):null),el("span",{className:"pill "+({membaik:"good",sama:"warn",memburuk:"bad"}[g.status]||"warn"),textContent:g.status||"-"}))))):null,
     ev.fokus_latihan?el("div",{},el("b",{textContent:"Fokus latihan: "}),ev.fokus_latihan):null,
     el("h3",{textContent:"Yang perlu diperbaiki"}),
     (ev.perbaikan||[]).map(p=>el("div",{className:"fix"},el("b",{textContent:p.masalah}),p.kutipan?el("q",{textContent:p.kutipan}):null,

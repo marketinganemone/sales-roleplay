@@ -90,6 +90,10 @@ npm start                 # http://127.0.0.1:3100
 
 Tanpa `TEAM_USER`, halaman terbuka tanpa login. Tanpa `SHEETS_URL`, latihan tetap jalan, tapi hasilnya tidak tersimpan.
 
+## Latihan adaptif
+
+Saat sales mulai chat, server membaca 10 sesi terakhir sales itu dari sheet Report (`weakness.js`): dua aspek dengan skor terendah (ditambah aspek ketiga kalau rata-ratanya di bawah 3), pertanyaan jebakan yang membuatnya terjebak, kendala yang tidak tergali atau tertangani buruk, dan masalah yang sering muncul. Lead roleplay mendapat target rahasia untuk menguji kelemahan itu, jebakan dan kendala yang dulu gagal diprioritaskan muncul lagi, dan coach menilai progresnya (membaik, sama, atau memburuk). Profil diperbarui otomatis setiap ada sesi baru. Sales tanpa riwayat berlatih seperti biasa.
+
 ## Database pengetahuan agent
 
 Persona lead, kategori kendala (strategi handling, contoh respons, probing, next step), library kasus, dan rubrik penilaian dibaca langsung dari Google Sheet `KNOWLEDGE_SHEET_ID` (tab Taksonomi Kendala, Library Kasus, Persona & Skenario). Server memuat ulang isinya tiap 5 menit, jadi perubahan di sheet langsung dipakai tanpa deploy. Buka `/api/knowledge?refresh=1` untuk memaksa muat ulang saat itu juga.
