@@ -4,28 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Masuk · Ruang Latihan Sales Mitra</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
 :root{
   color-scheme:light;
-  --bg:#D9DCE4; --app:#FFFFFF; --field:#EFF3F6; --ink:#1E1F28; --muted:#848D95; --line:#ECEFF3;
-  --accent:#00A486; --accent-soft:#E1F3F2; --bad:#C2412D; --bad-soft:#FFE1D9;
-  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --bg:#E9ECF1; --app:#FFFFFF; --field:#FFFFFF; --ink:#1F2430; --muted:#7A8394; --line:#E6E9EE;
+  --accent:#2F6BFF; --accent-soft:#EEF3FF; --bad:#E5484D; --bad-soft:#FDECEC;
+  --f-display:"Inter","Segoe UI",system-ui,sans-serif;
   --f-body:"Inter","Segoe UI",system-ui,sans-serif;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body);display:grid;place-items:center;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px}
-.card{width:100%;max-width:380px;background:var(--app);border-radius:18px;padding:32px 28px;box-shadow:0 10px 40px rgb(20 30 40 / .08);display:flex;flex-direction:column;gap:18px}
+.card{width:100%;max-width:380px;background:var(--app);border:1px solid var(--line);border-radius:18px;padding:32px 28px;box-shadow:0 10px 40px rgb(20 30 40 / .08);display:flex;flex-direction:column;gap:18px}
 .brand{display:flex;align-items:center;gap:12px}
-.mark{width:44px;height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font:700 18px var(--f-display)}
+.mark{width:44px;height:44px;border-radius:12px;background:var(--accent);color:#fff;display:grid;place-items:center;font:700 18px var(--f-display)}
 h1{font:700 1.25rem/1.2 var(--f-display);margin:0}
 .sub{color:var(--muted);font-size:13px;margin:2px 0 0}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px}
-input{font:inherit;color:var(--ink);background:var(--field);border:1px solid transparent;border-radius:10px;padding:11px 13px;width:100%}
+input{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:11px 13px;width:100%}
 input:focus-visible{outline:2px solid var(--accent);outline-offset:1px;background:var(--app)}
-button{border:0;border-radius:10px;padding:12px;font:600 15px var(--f-body);background:var(--accent);color:#fff;cursor:pointer}
+button{border:0;border-radius:10px;padding:12px;transition:background .15s;font:600 15px var(--f-body);background:var(--accent);color:#fff;cursor:pointer}
 button:disabled{opacity:.6;cursor:wait}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .err{background:var(--bad-soft);color:var(--bad);border-radius:10px;padding:10px 12px;font-size:13.5px}
@@ -36,7 +36,7 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 <body>
 <form class="card" id="form" novalidate>
   <div class="brand">
-    <div class="mark" aria-hidden="true">LS</div>
+    <div class="mark" aria-hidden="true">A</div>
     <div><h1>Ruang Latihan Sales Mitra</h1><p class="sub">Masuk untuk mulai latihan</p></div>
   </div>
   <div class="err" id="err" role="alert" hidden></div>
