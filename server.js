@@ -144,6 +144,12 @@ async function sheets(action, data) {
 const keyOf = (n) => String(n).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sales";
 const claims = new Map(); // personaId -> { name, key, at }
 const live = new Map();   // id sesi -> data sesi dari browser sales
+const watchers = new Set(); // koneksi SSE SPV yang sedang membuka monitor
+function broadcast() {
+  if (!watchers.size) return;
+  const data = `data: ${JSON.stringify(liveList())}\n\n`;
+  for (const r of watchers) r.write(data);
+}
 const DIMS = ["rapport", "discovery", "objection", "jebakan", "product", "closing", "komunikasi"];
 // Sama dengan totalScore di halaman: rata-rata 7 dimensi (1–5) jadi 0–100
 function totalScore(d) {
@@ -177,6 +183,7 @@ async function scoreInterim(x) {
     console.error("Skor sementara gagal:", err.message);
   } finally {
     x.scoring = false;
+    broadcast();
   }
 }
 
@@ -186,9 +193,9 @@ function liveList() {
   return [...live.values()].sort((a, b) => b.updatedAt - a.updatedAt).map((x) => {
     // Skor sementara hanya dihitung saat SPV sedang memantau, maksimal sekali per 20 detik per sesi (termasuk kalau percobaan sebelumnya gagal)
     const n = salesTurns(x);
-    if (!x.evaluated && x.prompt && n > 0 && !x.scoring && (!x.interim || x.interim.atSales < n) && now - (x.lastTry || 0) > 20_000) scoreInterim(x);
+    if (watchers.size && !x.evaluated && x.prompt && n > 0 && !x.scoring && (!x.interim || x.interim.atSales < n) && now - (x.lastTry || 0) > 20_000) scoreInterim(x);
     return { id: x.id, salesName: x.salesName, persona: x.persona, personaId: x.personaId, label: x.label, msgCount: x.transcript.length,
-      transcript: x.transcript.slice(-40), updatedAt: x.updatedAt, ended: x.ended, evaluated: x.evaluated, finalScore: x.finalScore,
+      transcript: x.transcript.slice(-60), typing: !!x.typing, updatedAt: x.updatedAt, ended: x.ended, evaluated: x.evaluated, finalScore: x.finalScore,
       interim: x.interim || null, scoring: !!x.scoring };
   });
 }
@@ -228,7 +235,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role });
     // Report tim dan ringkasan coaching hanya untuk SPV
-    if ((pathname === "/api/data" || pathname === "/api/coaching" || (pathname === "/api/live" && req.method === "GET")) && role !== "spv")
+    if ((pathname === "/api/data" || pathname === "/api/coaching" || (pathname.startsWith("/api/live") && req.method === "GET")) && role !== "spv")
       return sendJson(res, 403, { code: "forbidden", error: "Report tim hanya untuk SPV" });
 
     if (req.method === "GET" && pathname === "/api/claims")
@@ -239,6 +246,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { code: "invalid", error: "Data klaim tidak valid" });
       const cur = claims.get(personaId), key = keyOf(name);
       if (action === "claim") {
+        // Akun SPV hanya memantau, jadi tidak bisa mengambil lead (kecuali mode laptop tanpa akun)
+        if (role !== "sales" && ACCOUNTS.length) return sendJson(res, 403, { code: "forbidden", error: "Akun SPV hanya untuk memantau" });
         if (cur && cur.key !== key) return sendJson(res, 409, { code: "taken", error: `Lead ini sudah dipegang ${cur.name}` });
         if (!cur) claims.set(personaId, { name: name.trim(), key, at: Date.now() });
         return sendJson(res, 200, { ok: true });
@@ -255,11 +264,20 @@ const server = http.createServer(async (req, res) => {
       if (!validLive(b)) return sendJson(res, 400, { code: "invalid", error: "Data sesi live tidak valid" });
       const prev = live.get(b.id);
       live.set(b.id, { ...prev, id: b.id, salesName: b.salesName.trim(), persona: b.persona, personaId: String(b.personaId || ""), label: b.label ? String(b.label).slice(0, 30) : "",
-        transcript: b.transcript, prompt: b.prompt || prev?.prompt || "", ended: !!b.ended, evaluated: !!b.evaluated,
+        transcript: b.transcript, prompt: b.prompt || prev?.prompt || "", typing: !!b.typing, ended: !!b.ended, evaluated: !!b.evaluated,
         finalScore: Number.isFinite(b.finalScore) ? b.finalScore : null, updatedAt: Date.now() });
+      broadcast();
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "GET" && pathname === "/api/live") return sendJson(res, 200, liveList());
+    if (req.method === "GET" && pathname === "/api/live/stream") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+      watchers.add(res);
+      res.write(`data: ${JSON.stringify(liveList())}\n\n`);
+      const ping = setInterval(() => res.write(": ping\n\n"), 15_000); // jaga koneksi tetap terbuka
+      req.on("close", () => { clearInterval(ping); watchers.delete(res); });
+      return;
+    }
 
     if (req.method === "POST" && pathname === "/api/claude") {
       const { messages, mode } = await readBody(req);

@@ -107,7 +107,7 @@ npm test   # tes parser CSV dan pembacaan sheet
 ## Catatan keamanan
 
 - Sales mengambil lead dengan tombol "Ambil lead & mulai chat". Lead yang sudah diambil terkunci untuk sales lain sampai dilepas (oleh pemegangnya atau SPV). Data klaim disimpan di memori server, jadi ikut terhapus saat server restart.
-- SPV punya halaman **Monitor live**: siapa sedang latihan dengan lead mana, percakapannya, dan skor sementara (dihitung Claude effort low hanya saat SPV membuka monitor, paling sering sekali per 20 detik per sesi).
+- Akun SPV hanya untuk memantau (tanpa kolom nama dan latihan). Setelah login, SPV masuk ke **Monitor live**: siapa sedang latihan dengan lead mana dan skor sementaranya. Tombol **Buka di room chat** menampilkan percakapan secara realtime (server-sent events di `/api/live/stream`), lengkap dengan tanda lead sedang mengetik dan panel skor. Skor sementara dihitung Claude (effort low) hanya saat ada SPV yang tersambung, paling sering sekali per 20 detik per sesi.
 - Login lewat halaman `/login` (username + password). Ada dua akun: `TEAM_USER`/`TEAM_PASS` untuk tim sales (hanya latihan chat) dan `SPV_USER`/`SPV_PASS` untuk SPV (latihan, Report Tim, ringkasan coaching). Server menolak akun sales yang membuka report (403), dan tombol report disembunyikan untuk mereka.
 - Sesi disimpan di cookie HttpOnly bertanda tangan, berlaku 7 hari. Mengganti password mana pun otomatis mengeluarkan semua sesi lama. Login gagal dibatasi 10 kali per IP per 15 menit.
 - Ganti password kalau ada anggota tim yang keluar, lalu jalankan `sudo docker compose up -d --force-recreate`.
