@@ -11,9 +11,13 @@ import { fetchKnowledge } from "./knowledge.js";
 import { weaknessProfile } from "./weakness.js";
 import { AccountStore } from "./accounts.js";
 import { weeklyReport, keyOf } from "./weekly.js";
+import { PhoneQuota } from "./phone.js";
 import { totalScore, sessionKey, validCorrection, withCorrections, calibrationList } from "./corrections.js";
 
-const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SESSION_SECRET, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
+const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SESSION_SECRET, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID,
+  ELEVENLABS_API_KEY, ELEVENLABS_MODEL = "eleven_flash_v2_5",
+  // Suara bawaan ElevenLabs (Sarah, Brian); ganti dengan ID suara berbahasa Indonesia dari Voice Library kalau ada
+  ELEVENLABS_VOICE_F = "EXAVITQu4vr4xnSDxMaL", ELEVENLABS_VOICE_M = "nPczCjzI2devNBz1zQrb" } = process.env;
 const MODEL = "claude-opus-5-5";
 const client = new Anthropic(); // membaca ANTHROPIC_API_KEY dari environment
 const INDEX = await readFile(new URL("./public/index.html", import.meta.url));
@@ -27,6 +31,7 @@ const store = new AccountStore(join(DATA_DIR, "accounts.json"), [TEAM_USER, SPV_
 
 // Koreksi SPV atas penilaian AI, disimpan di file (Sheets tidak diubah); key = salesKey-createdAt
 const CORR_FILE = join(DATA_DIR, "corrections.json");
+const phone = new PhoneQuota(join(DATA_DIR, "phone.json"));
 let corrections = {};
 try { corrections = JSON.parse(readFileSync(CORR_FILE, "utf8")); } catch { /* belum ada koreksi */ }
 function saveCorrections() {
@@ -264,7 +269,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role, name: who.name, personal: who.personal });
     // Report tim dan ringkasan coaching hanya untuk SPV
-    if ((pathname === "/api/data" || pathname === "/api/coaching" || pathname === "/api/weekly" || (pathname.startsWith("/api/live") && req.method === "GET") || pathname === "/api/accounts" || pathname === "/api/corrections") && role !== "spv")
+    if ((pathname === "/api/data" || pathname === "/api/coaching" || pathname === "/api/weekly" || pathname === "/api/phone/grant" || (pathname.startsWith("/api/live") && req.method === "GET") || pathname === "/api/accounts" || pathname === "/api/corrections") && role !== "spv")
       return sendJson(res, 403, { code: "forbidden", error: "Report tim hanya untuk SPV" });
 
     if (req.method === "GET" && pathname === "/api/claims")
@@ -307,6 +312,41 @@ const server = http.createServer(async (req, res) => {
       const ping = setInterval(() => res.write(": ping\n\n"), 15_000); // jaga koneksi tetap terbuka
       req.on("close", () => { clearInterval(ping); watchers.delete(res); });
       return;
+    }
+
+    // Tes telepon mingguan: kuota per sales, suara lead dari ElevenLabs lewat server supaya API key tidak sampai ke browser
+    if (req.method === "GET" && pathname === "/api/phone") {
+      if (role === "spv") return sendJson(res, 200, { enabled: !!ELEVENLABS_API_KEY, usage: phone.list(Date.now()) });
+      const name = nameFor(who, new URL(req.url, "http://x").searchParams.get("name") || "");
+      return sendJson(res, 200, { enabled: !!ELEVENLABS_API_KEY, ...(name.trim() ? phone.status(keyOf(name), Date.now()) : { used: 0, left: 0 }) });
+    }
+    if (req.method === "POST" && pathname === "/api/phone/start") {
+      const name = nameFor(who, (await readBody(req, 10_000)).name);
+      if (!ELEVENLABS_API_KEY) return sendJson(res, 503, { code: "disabled", error: "Tes telepon belum diaktifkan admin" });
+      if (role !== "sales") return sendJson(res, 403, { code: "forbidden", error: "Akun SPV hanya untuk memantau" });
+      if (typeof name !== "string" || !name.trim() || name.length > 40) return sendJson(res, 400, { code: "invalid", error: "Nama tidak valid" });
+      const token = phone.start(keyOf(name), name.trim(), Date.now());
+      if (!token) return sendJson(res, 429, { code: "quota", error: "Tes telepon minggu ini sudah dipakai. Minta SPV memberi 1x ulang kalau perlu." });
+      return sendJson(res, 200, { token });
+    }
+    if (req.method === "POST" && pathname === "/api/phone/grant") {
+      const { salesKey } = await readBody(req, 10_000);
+      if (!phone.grant(String(salesKey || ""), Date.now())) return sendJson(res, 404, { code: "not_found", error: "Sales ini belum tes telepon minggu ini" });
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/tts") {
+      const { token, text, voice, name } = await readBody(req, 20_000);
+      const t = typeof text === "string" ? text.trim() : "";
+      if (!ELEVENLABS_API_KEY) return sendJson(res, 503, { code: "disabled", error: "Suara belum diaktifkan" });
+      if (!t || t.length > 1000 || !phone.charge(String(token || ""), keyOf(nameFor(who, String(name || ""))), t.length, Date.now()))
+        return sendJson(res, 403, { code: "tts_denied", error: "Batas suara panggilan ini habis" });
+      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice === "m" ? ELEVENLABS_VOICE_M : ELEVENLABS_VOICE_F}?output_format=mp3_44100_64`, {
+        method: "POST", headers: { "xi-api-key": ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
+        body: JSON.stringify({ text: t, model_id: ELEVENLABS_MODEL, language_code: "id" }),
+      });
+      if (!r.ok) { console.error("ElevenLabs gagal:", r.status, (await r.text()).slice(0, 300)); return sendJson(res, 502, { code: "tts_failed", error: "Suara gagal dibuat" }); }
+      res.writeHead(200, { "content-type": "audio/mpeg", "cache-control": "no-store" });
+      return res.end(Buffer.from(await r.arrayBuffer()));
     }
 
     if (req.method === "POST" && pathname === "/api/claude") {

@@ -90,6 +90,14 @@ npm start                 # http://127.0.0.1:3100
 
 Tanpa `TEAM_USER`, halaman terbuka tanpa login. Tanpa `SHEETS_URL`, latihan tetap jalan, tapi hasilnya tidak tersimpan.
 
+## Tes telepon mingguan
+
+Aktif kalau `ELEVENLABS_API_KEY` ada di `.env` (tanpa key, tombolnya tidak muncul). Sales menekan **Tes telepon mingguan** di layar lead, lalu bicara lewat tombol mikrofon: suara diubah jadi teks oleh pengenal suara browser (Chrome, bahasa Indonesia, gratis), lead menjawab dengan teks yang dibacakan ElevenLabs lewat server (`POST /api/tts`, key tidak pernah sampai ke browser). Penilaian memakai rubrik biasa ditambah aspek telepon (pembukaan, ringkas, porsi bicara, next step), dan skornya masuk kolom **Tes telepon** di Laporan mingguan.
+
+- Jatah 1x per sales per minggu (Senin–Minggu WIB), dipotong saat panggilan dimulai, tersimpan di `data/phone.json`. SPV bisa **Beri 1x ulang** dari Laporan mingguan.
+- Satu panggilan maksimal 6.000 karakter suara (sekitar 2x sesi normal), jadi kredit ElevenLabs tidak bisa kebobolan.
+- Opsional di `.env`: `ELEVENLABS_MODEL` (default `eleven_flash_v2_5`), `ELEVENLABS_VOICE_F` dan `ELEVENLABS_VOICE_M` (ID suara untuk lead perempuan dan laki-laki; lead dengan panggilan Pak/Mas/Om/Bang/Koh/Kang memakai suara laki-laki).
+
 ## Laporan mingguan
 
 Tombol **Laporan mingguan** (khusus SPV) merangkum latihan Senin–Minggu (WIB) dibanding minggu sebelumnya: jumlah sesi, sales aktif, rata-rata tim, sales paling progres, yang perlu perhatian, yang belum latihan (akun aktif atau yang latihan minggu lalu), aspek terlemah tim, jebakan dan kendala yang paling sering gagal, dan tabel per sales. Angka dihitung langsung dari sesi (koreksi SPV ikut terhitung) lewat `GET /api/weekly?offset=-N`; tombol **Salin ringkasan untuk WhatsApp** menyalin versi teks untuk grup tim.

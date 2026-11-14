@@ -113,6 +113,12 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
 .composer-wrap{padding:0 22px 18px}
+.phone-bar{max-width:720px;margin:0 auto 8px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.phone-bar .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#micBtn{min-width:200px;padding:14px 22px;font-size:15px;border-radius:999px}
+#micBtn.rec{background:#d9534f;border-color:#d9534f;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgb(217 83 79 / .2)}}
+@media (prefers-reduced-motion:reduce){#micBtn.rec{animation:none}}
 .composer{max-width:720px;margin:0 auto;display:flex;gap:8px;align-items:end;background:var(--app);border-radius:14px;padding:6px 6px 6px 16px;box-shadow:0 1px 3px rgb(0 0 0 / .05)}
 .composer textarea{flex:1;border:0;background:transparent;color:var(--ink);font:inherit;resize:none;min-height:24px;max-height:150px;padding:9px 0;outline:none}
 .send{width:42px;height:42px;border:0;border-radius:11px;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
@@ -220,6 +226,7 @@ body{margin:0}
     <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
     <div class="typing-row" id="typingRow" hidden><span class="dots"><i></i><i></i><i></i></span><span id="typingText"></span></div>
     <div class="composer-wrap" id="composerWrap">
+      <div class="phone-bar" id="phoneBar" hidden><div class="sub" id="heard" aria-live="polite"></div><div class="row"><button class="btn primary" id="micBtn">Tekan untuk bicara</button><button class="btn" id="hangBtn">Tutup telepon &amp; nilai</button></div></div>
       <div class="composer">
         <textarea id="input" rows="1" placeholder="Tulis pesan…" aria-label="Pesan" disabled></textarea>
         <button class="send" id="sendBtn" aria-label="Kirim" disabled>
@@ -368,10 +375,10 @@ async function releaseLead(p){
 
 
 // ===== Laporan mingguan (SPV) =====
-let WEEK=null, weekOffset=0, weekErr=null;
+let WEEK=null, weekOffset=0, weekErr=null, PHONE_USE=null;
 async function loadWeekly(){
   WEEK=null; weekErr=null; if(view==="mingguan") renderWeekly();
-  try{ WEEK=await api(`/api/weekly?offset=${weekOffset}`); }catch(e){ weekErr=e.message||"Laporan gagal dimuat."; }
+  try{ [WEEK,PHONE_USE]=await Promise.all([api(`/api/weekly?offset=${weekOffset}`),api("/api/phone").catch(()=>null)]); }catch(e){ weekErr=e.message||"Laporan gagal dimuat."; }
   if(view==="mingguan") renderWeekly();
 }
 const tgl=ms=>new Date(ms).toLocaleDateString("id-ID",{day:"numeric",month:"short",timeZone:"Asia/Jakarta"});
@@ -386,7 +393,7 @@ function weeklyText(w){
   if(w.aspekTerlemahTim.length) L.push(`Aspek terlemah tim: ${w.aspekTerlemahTim.map(a=>a.label).join(", ")}`);
   if(w.jebakanSeringGagal.length) L.push("Jebakan sering gagal:",...w.jebakanSeringGagal.map(j=>`- ${j.nama} (${j.jumlah}x)`));
   if(w.kendalaSeringLemah.length) L.push("Kendala sering lemah:",...w.kendalaSeringLemah.map(k=>`- ${k.nama} (${k.jumlah}x)`));
-  if(w.perSales.length) L.push("","Per sales:",...w.perSales.map((p,i)=>`${i+1}. ${p.nama}: ${p.rata} (${p.sesi} sesi${p.delta!=null?`, ${sign(p.delta)}`:""}) · latih ${p.terlemah}`));
+  if(w.perSales.length) L.push("","Per sales:",...w.perSales.map((p,i)=>`${i+1}. ${p.nama}: ${p.rata} (${p.sesi} sesi${p.delta!=null?`, ${sign(p.delta)}`:""}${p.telepon!=null?`, telepon ${p.telepon}`:""}) · latih ${p.terlemah}`));
   return L.join("\n");
 }
 function renderWeekly(){
@@ -408,6 +415,7 @@ function renderWeekly(){
   const rows=w.perSales.map(p=>el("tr",{},el("td",{},el("b",{textContent:p.nama})),el("td",{textContent:p.sesi}),
     el("td",{},el("span",{className:"pill "+tone(p.rata),textContent:p.rata})),
     el("td",{className:"muted",textContent:p.delta==null?"baru":sign(p.delta)}),
+    el("td",{className:p.telepon==null?"muted":"",textContent:p.telepon??"-"}),
     el("td",{textContent:p.terlemah}),el("td",{className:"muted",textContent:p.labelTepat==null?"-":p.labelTepat+"%"})));
   th.replaceChildren(el("div",{className:"acc-wrap"},nav,
     el("div",{className:"wk-tiles"},tile("Sesi",w.totalSesi,`minggu lalu ${w.totalSesiLalu}`),tile("Sales aktif",w.salesAktif),
@@ -419,7 +427,13 @@ function renderWeekly(){
       list("Jebakan yang paling sering gagal",w.jebakanSeringGagal.map(j=>`${j.nama} (${j.jumlah}x)`)),
       list("Kendala yang paling sering tidak tergali/tertangani",w.kendalaSeringLemah.map(k=>`${k.nama} (${k.jumlah}x)`))):null,
     rows.length?el("div",{className:"card"},el("h3",{textContent:"Per sales"}),el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},
-      el("thead",{},el("tr",{},...["Nama","Sesi","Rata-rata","vs minggu lalu","Paling perlu dilatih","Label tepat"].map(t=>el("th",{textContent:t})))),el("tbody",{},rows)))):null,
+      el("thead",{},el("tr",{},...["Nama","Sesi","Rata-rata","vs minggu lalu","Tes telepon","Paling perlu dilatih","Label tepat"].map(t=>el("th",{textContent:t})))),el("tbody",{},rows)))):null,
+    weekOffset===0&&PHONE_USE?.enabled?el("div",{className:"card"},el("h3",{textContent:"Jatah tes telepon minggu ini"}),
+      !PHONE_USE.usage.length?el("p",{className:"muted",textContent:"Belum ada sales yang tes telepon minggu ini. Jatahnya 1x per sales per minggu."})
+      :el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},el("tbody",{},PHONE_USE.usage.map(u=>el("tr",{},
+        el("td",{},el("b",{textContent:u.name})),el("td",{className:"muted",textContent:`terpakai ${u.used} dari ${1+u.extra}`}),
+        el("td",{},el("button",{className:"btn",textContent:"Beri 1x ulang",onclick:async e=>{ if(!confirm(`Beri ${u.name} 1x tes telepon tambahan minggu ini?`)) return; e.target.disabled=true; try{ await api("/api/phone/grant",{salesKey:u.key}); }catch(err){ alert(err.message||"Gagal"); } loadWeekly(); }}))))))),
+      el("p",{className:"sub",textContent:"Beri ulang kalau tes gagal karena sinyal, mikrofon, atau suara bermasalah."})):null,
     el("div",{},copy)));
 }
 
@@ -603,7 +617,7 @@ function liveCard(x){
 let isSpv=false;
 api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=$("liveBtn").hidden=$("akunBtn").hidden=$("weekBtn").hidden=!isSpv;
   // Akun pribadi: nama dikunci sesuai akun (server juga memakai nama ini)
-  if(j.personal){ $("salesName").value=j.name; $("salesName").readOnly=true; document.querySelector('.me-card label').textContent="Akun kamu"; store.set("salesName",j.name); syncMe(); render(); } $("roleLabel").textContent=isSpv?"Masuk sebagai SPV":"Masuk sebagai tim sales"; if(isSpv){ document.body.classList.add("spv"); view="live"; render(); } }).catch(()=>{});
+  loadPhone(); if(j.personal){ $("salesName").value=j.name; $("salesName").readOnly=true; document.querySelector('.me-card label').textContent="Akun kamu"; store.set("salesName",j.name); syncMe(); render(); loadPhone(); } $("roleLabel").textContent=isSpv?"Masuk sebagai SPV":"Masuk sebagai tim sales"; if(isSpv){ document.body.classList.add("spv"); view="live"; render(); } }).catch(()=>{});
 $("logoutBtn").onclick=async()=>{ try{ await fetch("/api/logout",{method:"POST"}); }catch{} location.href="/login"; };
 
 // ===== render =====
@@ -655,6 +669,7 @@ function msgRow(m,p,c){
 function renderChat(){
   const p=PERSONAS.find(x=>x.id===activeId), c=chats[activeId], th=$("thread");
   if(isSpv&&p) return renderSpvLead(p);
+  if(!c) syncPhoneBar();
   $("typingRow").hidden=!(p&&busyId===p.id);
   $("typingText").textContent=busyId===activeId?(c?.ended?"Coach sedang menilai…":`${p?.panggilan} sedang mengetik…`):"";
   if(!p){
@@ -677,9 +692,12 @@ function renderChat(){
       !isReroute(kendalaById(p.kategoriId))&&(p.ai||!h||mine)?el("button",{className:"btn",textContent:"Latihan follow-up",disabled:!ok,
         onclick:async()=>{ claimError=""; if(!p.ai&&!h&&!await claimLead(p)) return render(); start(p,"followup"); }}):null,
       !isReroute(kendalaById(p.kategoriId))&&(p.ai||!h||mine)?el("p",{className:"sub",textContent:"Follow-up: lead sudah dikirimi penjelasan dan proposal, lalu menghilang. Pancing dia membalas lagi."}):null,
+      PHONE.enabled&&!isReroute(kendalaById(p.kategoriId))&&(p.ai||!h||mine)?el("button",{className:"btn",textContent:PHONE.left>0?"Tes telepon mingguan":"Tes telepon minggu ini sudah dipakai",disabled:!ok||PHONE.left<=0,onclick:()=>startPhone(p,h)}):null,
+      PHONE.enabled&&!isReroute(kendalaById(p.kategoriId))&&(p.ai||!h||mine)?el("p",{className:"sub",textContent:"Telepon: kamu menelepon lead ini dan bicara pakai suara. Jatahnya 1x seminggu, jadi siapkan dulu. Pakai Chrome dan izinkan mikrofon."}):null,
       !salesName()?el("p",{className:"sub",textContent:"Isi nama kamu dulu di panel kiri."}):h&&!mine?el("p",{className:"sub",textContent:"Lead ini sudah diambil sales lain. Pilih lead lain."}):claimError?el("p",{className:"sub",textContent:claimError}):!sample?el("p",{className:"sub",textContent:"Fitur AI belum tersedia."}):null));
     return;
   }
+  syncPhoneBar();
   $("gradeBtn").hidden=false; $("resetBtn").hidden=false;
   $("gradeBtn").disabled=busyId!==null||c.evaluated||c.items.some(m=>m.role==="label")||!c.transcript.some(m=>m.role==="sales");
   setComposer(busyId===null&&!c.ended);
@@ -695,6 +713,7 @@ function render(){
   $("liveBtn").textContent=!isSpv&&view==="live"?"Kembali ke chat":"Monitor live";
   syncStream();
   renderLeads();
+  if(view!=="chat") syncPhoneBar();
   if(view==="report"){ renderReport(); return; }
   if(view==="live"){ renderLive(); return; }
   if(view==="watch"){ renderWatch(); return; }
@@ -735,13 +754,67 @@ MODE FOLLOW-UP: setelah pesan pembukamu, sales sudah mengirim penjelasan franchi
 - Setelah kamu mulai membalas, lanjutkan percakapan seperti biasa.
 `:""}
 ATURAN:
-- Kamu sudah mengirim pesan pembuka: "${p.kalimatPembuka}". Lanjutkan dari situ.
-- Balas singkat seperti chat WhatsApp (1–3 kalimat), bahasa Indonesia sehari-hari sesuai karaktermu.
+${c.mode==="telepon"?`- Sebelumnya kamu chat WhatsApp: "${p.kalimatPembuka}". Sekarang sales MENELEPON kamu dan kamu sudah mengangkat dengan "Halo, iya?".
+- Ini percakapan TELEPON. Jawab seperti orang bicara: 1–3 kalimat pendek, tanpa emoji, tanpa format, tanpa singkatan chat, angka ditulis seperti diucapkan. Boleh "hmm", "oh gitu", atau minta diulang kalau penjelasan sales berbelit. Kalau sales monolog panjang atau bertele-tele, bilang kamu sedang sibuk dan akhiri telepon.
+- Ucapan sales berasal dari pengenalan suara, jadi abaikan salah eja kecil.`:`- Kamu sudah mengirim pesan pembuka: "${p.kalimatPembuka}". Lanjutkan dari situ.
+- Balas singkat seperti chat WhatsApp (1–3 kalimat), bahasa Indonesia sehari-hari sesuai karaktermu.`}
 - Bereaksi realistis sesuai pemicu terbuka/menutup diri di atas: makin hangat kalau sales empatik, menggali kebutuhan, jujur, dan jelas; makin dingin kalau sales maksa, janji muluk, menjelekkan kompetitor, atau menjawab asal.
 - Kalau sales menjanjikan hal yang tidak masuk akal (garansi balik modal, angka pasti tanpa data), kejar dan minta buktinya.
 - Kalau kamu sudah memutuskan (setuju next step seperti Zoom, survei lokasi, presentasi, dialihkan ke outlet, atau menolak dengan tegas), tutup percakapan secara natural lalu tulis [END] di paling akhir.
 - Hanya tulis isi chat. Tanpa label nama, narasi, atau aksi dalam kurung.`;
 }
+
+// ===== Tes telepon mingguan: suara sales -> teks (pengenal suara browser), balasan lead -> suara (ElevenLabs lewat server) =====
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition; // var: render() bisa jalan sebelum baris ini
+var PHONE={enabled:false,left:0}, audio=null, recog=null, heard="";
+async function loadPhone(){
+  if(isSpv||!salesName()) return;
+  try{ PHONE=await api("/api/phone?name="+encodeURIComponent(salesName())); }catch{}
+  if(view==="chat") render();
+}
+const voiceOf=p=>/^(pak|bapak|mas|om|bang|koh|kang)\b/i.test(p.panggilan)?"m":"f";
+async function startPhone(p,h){
+  claimError="";
+  if(!p.ai&&!h&&!await claimLead(p)) return render();
+  try{ const {token}=await api("/api/phone/start",{name:salesName()}); await start(p,"telepon",token); }
+  catch(e){ claimError=e.message||"Tes telepon gagal dimulai."; render(); }
+  loadPhone();
+}
+async function speak(c,text){
+  if(!c.phoneToken) return;
+  try{
+    const r=await fetch("/api/tts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:c.phoneToken,text,voice:voiceOf(c.persona),name:c.salesName})});
+    if(!r.ok) throw new Error();
+    if(audio) audio.pause();
+    audio=new Audio(URL.createObjectURL(await r.blob()));
+    if(!recog) await audio.play(); // jangan memotong sales yang sedang bicara
+  }catch{
+    if(!c.ttsFailed){ c.ttsFailed=true; c.items.push({role:"note",text:"Suara lead gagal diputar. Lanjutkan dengan membaca teksnya."}); render(); }
+  }
+}
+function toggleMic(){
+  const c=chats[activeId]; if(!c||c.mode!=="telepon"||c.ended||busyId) return;
+  if(recog){ recog.stop(); return; }
+  if(audio) audio.pause();
+  heard=""; recog=new SR(); recog.lang="id-ID"; recog.interimResults=true; recog.continuous=true;
+  recog.onresult=e=>{ heard=[...e.results].map(r=>r[0].transcript).join(" "); $("heard").textContent=heard; };
+  recog.onerror=e=>{ if(e.error==="not-allowed"||e.error==="service-not-allowed"){ c.items.push({role:"note",text:"Mikrofon tidak diizinkan. Izinkan mikrofon di browser lalu coba lagi."}); render(); } };
+  recog.onend=()=>{ recog=null; const t=heard.trim(); heard=""; $("heard").textContent=""; syncPhoneBar(); if(t) send(t); };
+  recog.start(); syncPhoneBar();
+}
+function syncPhoneBar(){
+  const c=chats[activeId], tel=view==="chat"&&!isSpv&&c?.mode==="telepon";
+  $("phoneBar").hidden=!tel; document.querySelector(".composer").hidden=!!(tel&&SR);
+  if(!tel) return;
+  const mic=$("micBtn");
+  mic.hidden=!SR; mic.disabled=!!busyId||c.ended; mic.classList.toggle("rec",!!recog);
+  mic.textContent=recog?"Selesai bicara":"Tekan untuk bicara";
+  $("hangBtn").disabled=!!busyId||c.evaluated;
+  if(!recog) $("heard").textContent=!SR?"Browser ini tidak mendukung mikrofon, jadi balasan diketik. Pakai Chrome untuk tes suara.":c.ended?"":"Tekan tombol, bicara, lalu tekan lagi kalau selesai.";
+}
+$("micBtn").onclick=toggleMic;
+$("hangBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; if(recog) recog.abort(); if(audio) audio.pause(); askLabel(c); };
+$("salesName").addEventListener("change",loadPhone);
 
 // ===== Latihan adaptif: lead menguji kelemahan sales dari sesi-sesi sebelumnya =====
 const ADAPT_HINT={
@@ -764,8 +837,8 @@ const adaptLine=a=>`${a.lemah.map(l=>`${l.label} (rata-rata ${l.rata}/5)`).join(
 
 const SILENT="(tidak membalas, pesan hanya dibaca)";
 const ROMAN=["","I","II","III","IV","V","VI","VII","VIII"];
-const personaLabel=c=>c.persona.panggilan+(c.mode==="followup"?" (follow-up)":"");
-async function start(p,mode="chat"){
+const personaLabel=c=>c.persona.panggilan+(c.mode==="followup"?" (follow-up)":c.mode==="telepon"?" (telepon)":"");
+async function start(p,mode="chat",phoneToken=null){
   const utama=kendalaById(p.kategoriId), reroute=isReroute(utama), lvl=levelOf(p.level);
   // Lead bukan calon mitra (orang tua murid, pencari kerja) tidak diberi kendala tambahan atau jebakan franchise
   const pool=K.kendala.filter(k=>k.id!==p.kategoriId&&k.id!=="K11"&&!isReroute(k));
@@ -776,9 +849,15 @@ async function start(p,mode="chat"){
   const kendalaList=[...(utama?[utama]:[]),...(reroute?[]:extra),...(mode==="followup"&&p.kategoriId!=="K11"?[kendalaById("K11")].filter(Boolean):[])];
   const jebakan=reroute?[]:[...(prof?.jebakanGagal||[]),...pick(jebakanBank(),lvl.jebakan)].filter((x,i,a)=>a.indexOf(x)===i).slice(0,lvl.jebakan);
   const c=chats[p.id]={persona:p,diff:lvl,salesName:salesName(),kendalaList,kendala:kendalaList.map(k=>k.kategori),
-    id:crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),jebakan,adaptif:prof,mode,transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
+    id:crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),jebakan,adaptif:prof,mode,phoneToken,transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
   // Pesan pembuka diambil apa adanya dari sheet, jadi tidak perlu memanggil AI
   const m={role:"lead",text:p.kalimatPembuka,t:Date.now()-(mode==="followup"?3*86400000:0)};
+  if(mode==="telepon"){
+    // Sales yang menelepon; lead mengangkat dulu
+    const h={role:"lead",text:"Halo, iya?",t:Date.now()};
+    c.items.push({role:"note",text:`Kamu menelepon ${p.panggilan}, yang sebelumnya chat: "${p.kalimatPembuka}"${prof?` · Latihan adaptif: ${prof.lemah.map(l=>l.label).join(" dan ")}`:""}`},h); c.transcript.push(h);
+    render(); pushLive(c); speak(c,h.text); return;
+  }
   if(mode==="followup"){ c.items.push(m,{role:"note",text:`Kamu sudah mengirim penjelasan dan proposal 3 hari lalu, tapi pesannya cuma dibaca. Kirim follow-up pertama.${prof?` Latihan adaptif: fokus ke ${prof.lemah.map(l=>l.label).join(" dan ")}.`:""}`}); c.transcript.push(m); render(); $("input").focus(); pushLive(c); return; }
   c.items.push({role:"note",text:prof?`Lead baru masuk · Latihan adaptif: lead ini akan menguji ${prof.lemah.map(l=>l.label).join(" dan ")} (dari ${prof.jumlahSesi} sesi terakhirmu)`:"Lead baru masuk"},m); c.transcript.push(m);
   render(); $("input").focus(); pushLive(c);
@@ -820,7 +899,8 @@ async function leadTurn(c){
     if(!m.text) throw {code:"empty"};
     if(!c.items.includes(m)) c.items.push(m);
     c.transcript.push(m);
-    if(ended){ c.ended=true; c.items.push({role:"note",text:`${c.persona.panggilan} mengakhiri chat.`}); }
+    if(c.mode==="telepon") speak(c,m.text);
+    if(ended){ c.ended=true; c.items.push({role:"note",text:`${c.persona.panggilan} mengakhiri ${c.mode==="telepon"?"telepon":"chat"}.`}); }
   }catch(e){
     c.items=c.items.filter(x=>x!==m);
     if(e?.code!=="silent") c.items.push({role:"note",text:e?.code==="rate_limited"?"Terlalu banyak permintaan. Tunggu sebentar lalu kirim lagi.":"Balasan gagal dimuat. Kirim pesanmu lagi."});
@@ -830,10 +910,10 @@ async function leadTurn(c){
   if(c.ended&&!c.evaluated) askLabel(c); else if(activeId===c.persona.id) $("input").focus();
 }
 
-async function send(){
-  const c=chats[activeId], t=$("input").value.trim();
+async function send(spoken){
+  const c=chats[activeId], typed=typeof spoken!=="string", t=(typed?$("input").value:spoken).trim();
   if(!t||!c||busyId||c.ended) return;
-  $("input").value=""; $("input").style.height="auto";
+  if(typed){ $("input").value=""; $("input").style.height="auto"; }
   if(c.mode==="followup"&&!c.transcript.slice(1).some(x=>x.role==="lead"&&!x.silent)){
     const n=c.transcript.filter(x=>x.role==="sales").length+1;
     c.items.push({role:"note",text:n>1?`2 hari kemudian · Follow-up ${ROMAN[n]||n}`:"Follow-up I"});
@@ -846,7 +926,7 @@ $("input").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.p
 $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.style.height=Math.min(150,e.target.scrollHeight)+"px"; });
 $("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; askLabel(c); };
 $("aiLeadBtn").onclick=generateLead;
-$("resetBtn").onclick=()=>{ if(busyId) return; delete chats[activeId]; render(); };
+$("resetBtn").onclick=()=>{ if(busyId) return; if(recog) recog.abort(); if(audio) audio.pause(); delete chats[activeId]; render(); };
 $("weekBtn").onclick=()=>{ if(!isSpv) return; view="mingguan"; document.body.classList.remove("show-left"); loadWeekly(); render(); };
 $("akunBtn").onclick=()=>{ if(!isSpv) return; view="akun"; accountMsg=null; document.body.classList.remove("show-left"); loadAccounts(); render(); };
 $("liveBtn").onclick=()=>{ if(!isSpv) return; view="live"; document.body.classList.remove("show-left"); render(); };
@@ -940,7 +1020,7 @@ ${kasus.map(k=>`- ${k.id} (${k.hasil}): ${k.pelajaran}`).join("\n")||"-"}
 TRANSKRIP:
 ${chat}
 
-${c.mode==="followup"?`MODE LATIHAN: FOLLOW-UP lead yang menghilang setelah menerima proposal. Baris "${SILENT}" berarti follow-up sebelumnya gagal memancing balasan. Nilai juga: apakah tiap follow-up memakai angle berbeda dan tidak mengulang templat, personal sesuai profil lead, singkat, berisi pertanyaan yang mudah dijawab, tidak mendesak, dan apakah sales menyarankan pindah ke telepon setelah beberapa kali tidak dibalas. Masukkan penilaian ini ke dimensi yang sesuai (terutama rapport, discovery, komunikasi, dan closing).\n\n`:""}${c.adaptif?`TARGET LATIHAN SESI INI (kelemahan sales ini di sesi-sesi sebelumnya): ${adaptLine(c.adaptif)} Nilai apakah sales membaik di aspek-aspek ini dibanding rata-ratanya.
+${c.mode==="telepon"?`MODE LATIHAN: TES TELEPON. Sales menelepon lead yang sebelumnya chat WhatsApp; ucapan sales berasal dari pengenalan suara, jadi abaikan salah eja. Nilai juga: pembukaan telepon (perkenalan, menyebut konteks chat sebelumnya, minta izin waktu), kalimat ringkas yang mudah ditangkap lewat suara, porsi bicara (sales tidak monolog panjang dan memberi lead kesempatan bicara), mendengarkan lalu merespons ucapan lead, serta mengunci next step yang spesifik sebelum menutup telepon. Masukkan penilaian ini ke dimensi yang sesuai (terutama rapport, komunikasi, dan closing).\n\n`:""}${c.mode==="followup"?`MODE LATIHAN: FOLLOW-UP lead yang menghilang setelah menerima proposal. Baris "${SILENT}" berarti follow-up sebelumnya gagal memancing balasan. Nilai juga: apakah tiap follow-up memakai angle berbeda dan tidak mengulang templat, personal sesuai profil lead, singkat, berisi pertanyaan yang mudah dijawab, tidak mendesak, dan apakah sales menyarankan pindah ke telepon setelah beberapa kali tidak dibalas. Masukkan penilaian ini ke dimensi yang sesuai (terutama rapport, discovery, komunikasi, dan closing).\n\n`:""}${c.adaptif?`TARGET LATIHAN SESI INI (kelemahan sales ini di sesi-sesi sebelumnya): ${adaptLine(c.adaptif)} Nilai apakah sales membaik di aspek-aspek ini dibanding rata-ratanya.
 
 `:""}LABEL STATUS LEAD
 Sales melabeli lead ini sebagai: ${c.label||"-"}

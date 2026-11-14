@@ -20,7 +20,7 @@ test("weeklyReport: ringkasan, progres, belum latihan, kelemahan tim", () => {
   const sessions = [
     sesi("Dewi", MON + 10 * H, 60, { discovery: 2 }, { jebakan: [{ pertanyaan: "Pasti balik modal?", nilai: "terjebak" }], kendala: [{ kendala: "Modal", tergali: false }] }),
     sesi("Dewi", MON + 30 * H, 70, { discovery: 3 }, { label: { tepat: true } }),
-    sesi("Budi", MON + 20 * H, 50, { closing: 2 }),
+    { ...sesi("Budi", MON + 20 * H, 50, { closing: 2 }), mode: "telepon" },
     sesi("Dewi", MON - 48 * H, 50, {}),
     sesi("Budi", MON - 48 * H, 60, {}),
     sesi("Sari", MON - 30 * H, 70, {}),
@@ -39,6 +39,7 @@ test("weeklyReport: ringkasan, progres, belum latihan, kelemahan tim", () => {
   assert.deepEqual(r.jebakanSeringGagal, [{ nama: "Pasti balik modal?", jumlah: 1 }]);
   assert.deepEqual(r.kendalaSeringLemah, [{ nama: "Modal", jumlah: 1 }]);
   assert.equal(r.perSales[0].labelTepat, 100);
+  assert.deepEqual(r.perSales.map((p) => p.telepon), [null, 50], "skor tes telepon minggu ini");
 });
 
 test("weeklyReport: minggu tanpa sesi tidak error", () => {

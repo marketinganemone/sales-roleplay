@@ -30,6 +30,7 @@ export function weeklyReport(sessions, accounts, now, offset = 0) {
     const labeled = list.filter((s) => s.eval.label);
     const rata = avg(list.map(skor)), rataLalu = avg((laluBy[key] || []).map(skor));
     return { nama: list[list.length - 1].salesName, sesi: list.length, rata, rataLalu, delta: rataLalu == null ? null : rata - rataLalu,
+      telepon: avg(list.filter((s) => s.mode === "telepon").map(skor)),
       terlemah: DIM_LABEL[terlemah], labelTepat: labeled.length ? Math.round(labeled.filter((s) => s.eval.label.tepat).length / labeled.length * 100) : null };
   }).sort((a, b) => b.rata - a.rata);
 
