@@ -139,6 +139,60 @@ async function sheets(action, data) {
   return j;
 }
 
+// ===== Klaim lead dan monitor live =====
+// shortcut: klaim lead dan sesi live hanya di memori, jadi hilang saat server restart/deploy; pindah ke file atau Sheets kalau perlu permanen
+const keyOf = (n) => String(n).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sales";
+const claims = new Map(); // personaId -> { name, key, at }
+const live = new Map();   // id sesi -> data sesi dari browser sales
+const DIMS = ["rapport", "discovery", "objection", "jebakan", "product", "closing", "komunikasi"];
+// Sama dengan totalScore di halaman: rata-rata 7 dimensi (1–5) jadi 0–100
+function totalScore(d) {
+  const v = DIMS.map((k) => Math.min(5, Math.max(1, Number(d?.[k]) || 1)));
+  return Math.round((v.reduce((a, b) => a + b, 0) / v.length - 1) / 4 * 100);
+}
+const salesTurns = (x) => x.transcript.filter((m) => m.role === "sales").length;
+
+function validLive(b) {
+  return b && typeof b.id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(b.id) &&
+    typeof b.salesName === "string" && b.salesName.trim() && b.salesName.length <= 40 &&
+    typeof b.persona === "string" && b.persona.length <= 80 &&
+    Array.isArray(b.transcript) && b.transcript.length <= 200 &&
+    b.transcript.every((m) => (m?.role === "sales" || m?.role === "lead") && typeof m.text === "string" && m.text.length <= 4000) &&
+    (b.prompt === undefined || (typeof b.prompt === "string" && b.prompt.length <= 60_000));
+}
+
+// Skor sementara memakai prompt penilaian yang sama, versi cepat (effort low) dan ringkas.
+async function scoreInterim(x) {
+  x.scoring = true;
+  x.lastTry = Date.now();
+  const n = salesTurns(x);
+  try {
+    const r = await client.beta.messages.create(claudeParams([{ role: "user", content: x.prompt +
+      "\n\nABAIKAN format JSON di atas. Ini PENILAIAN SEMENTARA: percakapan masih berlangsung, jadi nilai performa sales sejauh ini saja dan jangan hukum closing yang memang belum waktunya. " +
+      'Balas HANYA JSON: {"dimensi":{"rapport":n,"discovery":n,"objection":n,"jebakan":n,"product":n,"closing":n,"komunikasi":n},"catatan":"satu kalimat saran paling penting untuk sales saat ini"}' }], "low"));
+    const text = r.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+    const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    x.interim = { skor: totalScore(j.dimensi), dimensi: j.dimensi, catatan: String(j.catatan || ""), atSales: n, at: Date.now() };
+  } catch (err) {
+    console.error("Skor sementara gagal:", err.message);
+  } finally {
+    x.scoring = false;
+  }
+}
+
+function liveList() {
+  const now = Date.now();
+  for (const [id, x] of live) if (now - x.updatedAt > (x.evaluated ? 15 : 30) * 60_000) live.delete(id);
+  return [...live.values()].sort((a, b) => b.updatedAt - a.updatedAt).map((x) => {
+    // Skor sementara hanya dihitung saat SPV sedang memantau, maksimal sekali per 20 detik per sesi (termasuk kalau percobaan sebelumnya gagal)
+    const n = salesTurns(x);
+    if (!x.evaluated && x.prompt && n > 0 && !x.scoring && (!x.interim || x.interim.atSales < n) && now - (x.lastTry || 0) > 20_000) scoreInterim(x);
+    return { id: x.id, salesName: x.salesName, persona: x.persona, personaId: x.personaId, label: x.label, msgCount: x.transcript.length,
+      transcript: x.transcript.slice(-40), updatedAt: x.updatedAt, ended: x.ended, evaluated: x.evaluated, finalScore: x.finalScore,
+      interim: x.interim || null, scoring: !!x.scoring };
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://x");
   const role = roleOf(req);
@@ -174,8 +228,38 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role });
     // Report tim dan ringkasan coaching hanya untuk SPV
-    if ((pathname === "/api/data" || pathname === "/api/coaching") && role !== "spv")
+    if ((pathname === "/api/data" || pathname === "/api/coaching" || (pathname === "/api/live" && req.method === "GET")) && role !== "spv")
       return sendJson(res, 403, { code: "forbidden", error: "Report tim hanya untuk SPV" });
+
+    if (req.method === "GET" && pathname === "/api/claims")
+      return sendJson(res, 200, Object.fromEntries([...claims].map(([id, c]) => [id, { name: c.name }])));
+    if (req.method === "POST" && pathname === "/api/claims") {
+      const { personaId, name, action } = await readBody(req, 10_000);
+      if (typeof personaId !== "string" || !/^[A-Za-z0-9-]{1,40}$/.test(personaId) || typeof name !== "string" || !name.trim() || name.length > 40)
+        return sendJson(res, 400, { code: "invalid", error: "Data klaim tidak valid" });
+      const cur = claims.get(personaId), key = keyOf(name);
+      if (action === "claim") {
+        if (cur && cur.key !== key) return sendJson(res, 409, { code: "taken", error: `Lead ini sudah dipegang ${cur.name}` });
+        if (!cur) claims.set(personaId, { name: name.trim(), key, at: Date.now() });
+        return sendJson(res, 200, { ok: true });
+      }
+      if (action === "release") {
+        if (cur && cur.key !== key && role !== "spv") return sendJson(res, 403, { code: "forbidden", error: `Lead ini dipegang ${cur.name}` });
+        claims.delete(personaId);
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendJson(res, 400, { code: "invalid", error: "Aksi tidak dikenal" });
+    }
+    if (req.method === "POST" && pathname === "/api/live") {
+      const b = await readBody(req);
+      if (!validLive(b)) return sendJson(res, 400, { code: "invalid", error: "Data sesi live tidak valid" });
+      const prev = live.get(b.id);
+      live.set(b.id, { ...prev, id: b.id, salesName: b.salesName.trim(), persona: b.persona, personaId: String(b.personaId || ""), label: b.label ? String(b.label).slice(0, 30) : "",
+        transcript: b.transcript, prompt: b.prompt || prev?.prompt || "", ended: !!b.ended, evaluated: !!b.evaluated,
+        finalScore: Number.isFinite(b.finalScore) ? b.finalScore : null, updatedAt: Date.now() });
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "GET" && pathname === "/api/live") return sendJson(res, 200, liveList());
 
     if (req.method === "POST" && pathname === "/api/claude") {
       const { messages, mode } = await readBody(req);

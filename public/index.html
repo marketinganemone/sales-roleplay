@@ -179,7 +179,7 @@ body{margin:0}
     <div class="label"><span>Leads masuk</span><span id="leadCount"></span></div>
     <button class="btn ai-btn" id="aiLeadBtn" hidden>＋ Lead acak (AI)</button>
     <div class="leads" id="leads"></div>
-    <div class="left-foot"><button class="btn" id="reportBtn" hidden>Lihat report tim</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
+    <div class="left-foot"><button class="btn" id="liveBtn" hidden>Monitor live</button><button class="btn" id="reportBtn" hidden>Lihat report tim</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
   </aside>
 
   <!-- TENGAH: chat -->
@@ -313,9 +313,77 @@ async function loadKnowledge(){
   render();
 }
 loadKnowledge();
+
+// ===== Klaim lead: siapa yang memegang lead =====
+let CLAIMS={}, claimError="";
+const holderOf=p=>p.ai?null:CLAIMS[p.id]?.name||null;
+const isMine=name=>!!name&&!!salesName()&&keyOf(name)===keyOf(salesName());
+async function loadClaims(){
+  try{
+    const next=await api("/api/claims");
+    // render ulang hanya kalau ada perubahan, supaya chat yang sedang dibaca tidak lompat
+    if(JSON.stringify(next)!==JSON.stringify(CLAIMS)){ CLAIMS=next; if(view==="chat") render(); }
+  }catch{}
+}
+loadClaims(); setInterval(loadClaims,10000);
+async function claimLead(p){
+  try{ await api("/api/claims",{personaId:p.id,name:salesName(),action:"claim"}); await loadClaims(); return true; }
+  catch(e){ claimError=e.message||"Lead gagal diambil."; await loadClaims(); return false; }
+}
+async function releaseLead(p){
+  try{ await api("/api/claims",{personaId:p.id,name:salesName()||"spv",action:"release"}); }catch{}
+  await loadClaims(); render();
+}
+
+// ===== Monitor live (SPV) =====
+// Browser sales mengirim progres chat ke server; SPV memantau dan server menghitung skor sementara
+function pushLive(c){
+  const prompt=c.transcript.some(m=>m.role==="sales")?evalPrompt(c):"";
+  api("/api/live",{id:c.id,salesName:c.salesName,personaId:c.persona.id,persona:c.persona.panggilan,label:c.label||"",
+    transcript:c.transcript.slice(-60).map(({role,text})=>({role,text})),prompt:prompt&&prompt.length<58000?prompt:undefined,
+    ended:c.ended,evaluated:c.evaluated,finalScore:c.evalRec?.eval?.skor}).catch(()=>{});
+}
+let LIVE=null, liveErr="";
+const openLive=new Set();
+const ago=t=>{ const d=Math.max(0,Math.round((Date.now()-t)/1000)); return d<60?`${d} detik lalu`:`${Math.round(d/60)} menit lalu`; };
+async function loadLive(){
+  try{ LIVE=await api("/api/live"); liveErr=""; }catch(e){ liveErr=e.message||"Gagal memuat"; }
+  if(view==="live") renderLive();
+}
+setInterval(()=>{ if(view==="live") loadLive(); },5000);
+function renderLive(){
+  $("chatTitle").textContent="Monitor live"; $("chatSub").textContent="Siapa yang sedang latihan, dengan lead mana, dan skor sementaranya. Diperbarui tiap 5 detik.";
+  $("composerWrap").hidden=true; $("typingRow").hidden=true; $("center").querySelector(".chat-actions").hidden=true;
+  const th=$("thread"), msg=t=>th.replaceChildren(el("div",{className:"start"},el("p",{textContent:t})));
+  if(liveErr) return msg(`Monitor gagal dimuat: ${liveErr}`);
+  if(!LIVE) return msg("Memuat sesi live…");
+  if(!LIVE.length) return msg("Belum ada sales yang sedang latihan. Sesi muncul di sini begitu sales mulai chat.");
+  th.replaceChildren(el("div",{className:"report-grid"},LIVE.map(liveCard)));
+}
+function liveCard(x){
+  const status=x.evaluated?["Selesai","good"]:x.ended?["Menunggu penilaian","warn"]:["Sedang chat","good"];
+  const sc=x.evaluated?x.finalScore:x.interim?.skor;
+  const last=x.transcript[x.transcript.length-1];
+  const d=el("details",{open:openLive.has(x.id)},el("summary",{textContent:`Lihat percakapan (${x.msgCount} pesan)`}),
+    el("div",{style:"display:flex;flex-direction:column;gap:8px;margin-top:10px"},x.transcript.map(m=>
+      el("div",{className:"msg"+(m.role==="sales"?" me":"")},el("div",{className:"stack"},el("div",{className:"who",textContent:m.role==="sales"?x.salesName:x.persona}),el("div",{className:"b",textContent:m.text}))))));
+  d.addEventListener("toggle",()=>d.open?openLive.add(x.id):openLive.delete(x.id));
+  return el("div",{className:"card"},
+    el("div",{className:"card-top"},
+      el("div",{style:"display:flex;gap:10px;align-items:center"},el("div",{className:"avatar",textContent:initials(x.salesName),style:"width:40px;height:40px;background:var(--accent)"}),
+        el("div",{},el("h2",{textContent:x.salesName}),el("div",{className:"sub",textContent:`dengan ${x.persona} · ${ago(x.updatedAt)}`}))),
+      el("div",{style:"text-align:right"},el("div",{className:"score",textContent:sc??"–"}),
+        el("span",{className:"sub",textContent:x.evaluated?"skor akhir":x.interim?"skor sementara":x.scoring?"menghitung…":"belum ada skor"}))),
+    el("div",{},el("span",{className:"pill "+status[1],textContent:status[0]}),x.label?el("span",{className:"pill warn",style:"margin-left:6px",textContent:`Label: ${x.label}`}):null),
+    x.interim&&!x.evaluated?dimBars(x.interim.dimensi):null,
+    x.interim?.catatan&&!x.evaluated?el("div",{},el("b",{textContent:"Saran saat ini: "}),x.interim.catatan):null,
+    !x.interim&&!x.evaluated?el("div",{className:"muted",textContent:x.scoring?"Menghitung skor sementara…":"Skor sementara muncul setelah sales membalas."}):null,
+    last?el("div",{className:"muted",textContent:`${last.role==="sales"?x.salesName:x.persona}: ${last.text.slice(0,140)}${last.text.length>140?"…":""}`}):null,
+    d);
+}
 // Tombol report tim hanya muncul untuk akun SPV (server juga menolak akun sales)
 let isSpv=false;
-api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=!isSpv; $("roleLabel").textContent=isSpv?"Masuk sebagai SPV":"Masuk sebagai tim sales"; }).catch(()=>{});
+api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=$("liveBtn").hidden=!isSpv; $("roleLabel").textContent=isSpv?"Masuk sebagai SPV":"Masuk sebagai tim sales"; }).catch(()=>{});
 $("logoutBtn").onclick=async()=>{ try{ await fetch("/api/logout",{method:"POST"}); }catch{} location.href="/login"; };
 
 // ===== render =====
@@ -327,7 +395,7 @@ function renderLeads(){
     const typing=busyId===p.id;
     const prev=typing?"sedang mengetik…":c?.evalRec?`Dinilai: ${c.evalRec.eval.skor}/100`:last?(last.role==="sales"?"Kamu: ":"")+last.text:p.latar;
     const b=el("button",{className:"lead"},av(p,42),
-      el("div",{className:"meta"},el("div",{className:"top"},el("b",{},p.panggilan,p.ai?el("span",{className:"ai-chip",textContent:"AI"}):null),el("span",{className:"time",textContent:last?fmtTime(last.t):""})),
+      el("div",{className:"meta"},el("div",{className:"top"},el("b",{},p.panggilan,p.ai?el("span",{className:"ai-chip",textContent:"AI"}):null,holderOf(p)?el("span",{className:"ai-chip",style:"background:var(--t-mint);color:var(--c-mint)",textContent:isMine(holderOf(p))?"Kamu":holderOf(p)}):null),el("span",{className:"time",textContent:last?fmtTime(last.t):""})),
         el("div",{className:"prev"+(typing?" typing":""),textContent:prev})));
     b.setAttribute("aria-current",view==="chat"&&activeId===p.id);
     b.onclick=()=>{ activeId=p.id; view="chat"; document.body.classList.remove("show-left"); render(); };
@@ -348,6 +416,8 @@ function renderProfile(){
     el("div",{className:"facts"},
       // profil singkat saja; kendala tersembunyi dan pemicu tetap dipakai bot di brief roleplay
       fact("Profil",p.latar),
+      holderOf(p)?fact("Dipegang oleh",isMine(holderOf(p))?`${holderOf(p)} (kamu)`:holderOf(p)):null,
+      holderOf(p)&&(isMine(holderOf(p))||isSpv)?el("button",{className:"btn",style:"margin-top:10px",textContent:"Lepas lead",onclick:()=>releaseLead(p)}):null,
       c?.evalRec?fact("Skor sesi",`${c.evalRec.eval.skor} / 100`):null)
   );
 }
@@ -377,11 +447,12 @@ function renderChat(){
   $("chatTitle").textContent=p.panggilan; $("chatSub").textContent=p.latar;
   if(!c){
     $("gradeBtn").hidden=$("resetBtn").hidden=true; setComposer(false);
-    const ok=salesName()&&sample;
+    const ok=salesName()&&sample, h=holderOf(p), mine=isMine(h);
     th.replaceChildren(el("div",{className:"start"},av(p,72),el("h2",{textContent:`${p.panggilan} menghubungi kamu`}),
       el("p",{textContent:"Gali kebutuhannya, tangani keberatannya, lalu arahkan ke next step."}),
-      el("button",{className:"btn primary",textContent:"Mulai chat",disabled:!ok,onclick:()=>start(p)}),
-      !salesName()?el("p",{className:"sub",textContent:"Isi nama kamu dulu di panel kiri."}):!sample?el("p",{className:"sub",textContent:"Fitur AI belum tersedia."}):null));
+      el("button",{className:"btn primary",textContent:p.ai?"Mulai chat":h?(mine?"Mulai chat":`Dipegang ${h}`):"Ambil lead & mulai chat",disabled:!ok||(!!h&&!mine),
+        onclick:async()=>{ claimError=""; if(!p.ai&&!h&&!await claimLead(p)) return render(); start(p); }}),
+      !salesName()?el("p",{className:"sub",textContent:"Isi nama kamu dulu di panel kiri."}):h&&!mine?el("p",{className:"sub",textContent:"Lead ini sudah diambil sales lain. Pilih lead lain."}):claimError?el("p",{className:"sub",textContent:claimError}):!sample?el("p",{className:"sub",textContent:"Fitur AI belum tersedia."}):null));
     return;
   }
   $("gradeBtn").hidden=false; $("resetBtn").hidden=false;
@@ -394,10 +465,12 @@ function renderChat(){
 function setComposer(on){ $("input").disabled=!on; $("sendBtn").disabled=!on; $("input").placeholder=on?"Tulis balasan sebagai sales…":"Tulis pesan…"; }
 
 function render(){
-  $("app").classList.toggle("report-mode",view==="report");
+  $("app").classList.toggle("report-mode",view!=="chat");
   $("reportBtn").textContent=view==="report"?"Kembali ke chat":"Lihat report tim";
+  $("liveBtn").textContent=view==="live"?"Kembali ke chat":"Monitor live";
   renderLeads();
   if(view==="report"){ renderReport(); return; }
+  if(view==="live"){ renderLive(); return; }
   $("composerWrap").hidden=false; $("center").querySelector(".chat-actions").hidden=false;
   renderChat(); renderProfile();
 }
@@ -435,11 +508,11 @@ async function start(p){
   const pool=K.kendala.filter(k=>k.id!==p.kategoriId&&k.id!=="K11"&&!isReroute(k));
   const kendalaList=[...(utama?[utama]:[]),...(reroute?[]:pick(pool,lvl.extra))];
   const c=chats[p.id]={persona:p,diff:lvl,salesName:salesName(),kendalaList,kendala:kendalaList.map(k=>k.kategori),
-    jebakan:reroute?[]:pick(JEBAKAN,lvl.jebakan),transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
+    id:crypto.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),jebakan:reroute?[]:pick(JEBAKAN,lvl.jebakan),transcript:[],items:[],ended:false,evaluated:false,evalRec:null};
   // Pesan pembuka diambil apa adanya dari sheet, jadi tidak perlu memanggil AI
   const m={role:"lead",text:p.kalimatPembuka,t:Date.now()};
   c.items.push({role:"note",text:"Lead baru masuk"},m); c.transcript.push(m);
-  render(); $("input").focus();
+  render(); $("input").focus(); pushLive(c);
 }
 
 async function leadTurn(c){
@@ -474,7 +547,7 @@ async function leadTurn(c){
     c.items.push({role:"note",text:e?.code==="rate_limited"?"Terlalu banyak permintaan. Tunggu sebentar lalu kirim lagi.":"Balasan gagal dimuat. Kirim pesanmu lagi."});
   }
   cancelAnimationFrame(raf);
-  busyId=null; render();
+  busyId=null; render(); pushLive(c);
   if(c.ended&&!c.evaluated) askLabel(c); else if(activeId===c.persona.id) $("input").focus();
 }
 
@@ -491,6 +564,7 @@ $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.
 $("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; askLabel(c); };
 $("aiLeadBtn").onclick=generateLead;
 $("resetBtn").onclick=()=>{ if(busyId) return; delete chats[activeId]; render(); };
+$("liveBtn").onclick=()=>{ if(!isSpv) return; view=view==="live"?"chat":"live"; document.body.classList.remove("show-left"); if(view==="live") loadLive(); render(); };
 $("reportBtn").onclick=()=>{ if(!isSpv) return; view=view==="report"?"chat":"report"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
 $("openLeft").onclick=()=>document.body.classList.add("show-left");
 $("openProfile").onclick=()=>document.body.classList.add("show-profile");
@@ -511,7 +585,7 @@ function askLabel(c){
   c.ended=true;
   if(c.label) return grade(c);
   if(!c.items.some(m=>m.role==="label")) c.items.push({role:"label"});
-  render();
+  render(); pushLive(c);
 }
 function chooseLabel(c,name){
   c.label=name; c.items=c.items.filter(m=>m.role!=="label");
@@ -624,7 +698,7 @@ async function grade(c){
   }catch(e){
     c.items.push({role:"note",text:e?.code==="rate_limited"?"Terlalu banyak permintaan. Tunggu sebentar lalu tekan Nilai sesi lagi.":"Penilaian gagal dibuat. Tekan Nilai sesi lagi."});
   }
-  busyId=null; render();
+  busyId=null; render(); pushLive(c);
 }
 
 const nTone={baik:"good",lolos:"good",cukup:"warn",kurang:"warn","tidak muncul":"warn",buruk:"bad",terjebak:"bad","belum ditangani":"bad"};
