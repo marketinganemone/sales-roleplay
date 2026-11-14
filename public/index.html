@@ -5,239 +5,317 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ruang Latihan Sales Mitra</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 <style>
-/* Layout: chat-app shell — leads list | chat room | lead profile; report replaces the chat + profile columns */
-/* Warna diambil langsung dari screenshot referensi; sengaja satu tema terang supaya tampil sama persis */
+/* Layout ala dashboard pesan: navigasi | (judul halaman, tab, lalu panel: daftar lead | chat | profil lead) */
 :root{
   color-scheme:light;
-  --bg:#D9DCE4; --app:#FFFFFF; --pane:#EDF0F6; --soft:#F6F8FA; --field:#EFF3F6; --ink:#1E1F28; --muted:#848D95; --line:#ECEFF3;
-  --accent:#00A486; --accent-soft:#E1F3F2; --accent-pill:#BBEAE1; --accent-tab:#D1E6E6;
-  --hot:#D9806A; --hot-soft:#FFE1D9;
-  --good:#00A486; --warn:#B8923E; --bad:#D9806A;
-  --bubble-lead:#FFFFFF; --bubble-me:#CFD3E4; --bubble-me-ink:#1E1F28;
-  --t-blue:#DEE2F7; --c-blue:#5164CB; --t-yellow:#F7E9CE; --c-yellow:#B8923E; --t-cyan:#E7F7F8; --c-cyan:#3FA7B6; --t-peach:#FFE1D9; --c-peach:#D9806A; --t-mint:#E2F5F1; --c-mint:#00A486;
-  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --bg:#E9ECF1; --shell:#F5F6F8; --app:#FFFFFF; --pane:#FFFFFF; --soft:#F5F7FA; --field:#F3F5F8; --ink:#1F2430; --muted:#7A8394; --line:#E6E9EE;
+  --accent:#2F6BFF; --accent-hover:#2459E6; --accent-soft:#EEF3FF; --accent-pill:#E2EAFF; --accent-tab:#2F6BFF;
+  --hot:#E5484D; --hot-soft:#FDECEC;
+  --good:#16A34A; --good-soft:#E8F7EE; --warn:#C2850C; --bad:#E5484D;
+  --bubble-lead:#FFFFFF; --bubble-me:#2F6BFF; --bubble-me-ink:#FFFFFF;
+  --t-blue:#E3E8FB; --c-blue:#4B5FD1; --t-yellow:#FBEFD6; --c-yellow:#A97A16; --t-cyan:#DFF4F7; --c-cyan:#2B8FA0; --t-peach:#FDE6DF; --c-peach:#C9654B; --t-mint:#E1F5EC; --c-mint:#1F9461;
+  --f-display:"Inter","Segoe UI",system-ui,sans-serif;
   --f-body:"Inter","Segoe UI",system-ui,sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --r:14px;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
-body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--f-body);
+body{margin:0;background:var(--bg);color:var(--ink);font:13.5px/1.5 var(--f-body);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
-h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.25;text-wrap:balance}
-h1{font-size:1.2rem}h2{font-size:1.1rem}h3{font-size:.95rem}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.25;text-wrap:balance;font-weight:600}
+h1{font-size:1.25rem}h2{font-size:1rem}h3{font-size:.92rem}
 button{font-family:inherit}
 button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.app{height:100%;max-width:1320px;margin:0 auto;background:var(--app);border-radius:18px;display:grid;grid-template-columns:290px minmax(0,1fr) 290px;overflow:hidden;box-shadow:0 10px 40px rgb(20 30 40 / .08)}
-.app.report-mode{grid-template-columns:290px minmax(0,1fr)}
-.app.report-mode #profile{display:none}
+svg{flex:none}
+.app{height:100%;max-width:1440px;margin:0 auto;background:var(--shell);border-radius:20px;padding:10px;display:grid;grid-template-columns:236px minmax(0,1fr);gap:10px;overflow:hidden;box-shadow:0 10px 40px rgb(20 30 50 / .08)}
 .col{display:flex;flex-direction:column;min-height:0;min-width:0}
-.col-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 18px 12px;min-height:64px}
-.sub{color:var(--muted);font-size:12.5px}
-.btn{border:1px solid var(--line);background:var(--app);color:var(--ink);border-radius:9px;padding:7px 12px;font:600 13px var(--f-body);cursor:pointer;white-space:nowrap}
+.col-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;min-height:62px}
+.sub{color:var(--muted);font-size:12.5px;margin:0}
+.btn{border:1px solid var(--line);background:var(--app);color:var(--ink);border-radius:9px;padding:7px 12px;font:600 12.5px var(--f-body);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:hover:not(:disabled){background:var(--soft)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--accent-hover)}
 .btn.hot{background:var(--hot);border-color:var(--hot);color:#fff}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .icon-btn{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);background:var(--app);border-radius:9px;cursor:pointer;color:var(--ink)}
-.avatar{border-radius:50%;display:grid;place-items:center;font:700 14px var(--f-display);color:#fff;flex:none}
-/* kiri */
+.avatar{border-radius:50%;display:grid;place-items:center;font:600 14px var(--f-body);color:#fff;flex:none}
+/* navigasi */
+.nav{background:var(--app);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;padding:14px 12px;gap:14px;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 6px}
+.logo{width:30px;height:30px;border-radius:9px;background:var(--accent);color:#fff;display:grid;place-items:center;font:700 15px var(--f-body)}
+.brand b{font-size:15px;font-weight:700}
+.me-card{padding:10px;border-radius:12px;border:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.me-card .avatar{width:36px;height:36px;background:var(--accent);font-size:13px}
+.me-card input{border:0;background:transparent;font:600 13.5px var(--f-body);color:var(--ink);width:100%;padding:1px 0;outline:none}
+.me-card input:focus-visible{box-shadow:0 1px 0 var(--accent)}
+.me-card label{font-size:11.5px}
+.menu{display:flex;flex-direction:column;gap:2px}
+.menu-label{font:600 11.5px var(--f-body);color:var(--muted);padding:6px 8px}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:#4A5262;font:500 13.5px var(--f-body);padding:8px 10px;border-radius:9px;cursor:pointer;text-align:left}
+.nav-item:hover{background:var(--soft);color:var(--ink)}
+.nav-item[aria-current="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav-item .badge{margin-left:auto}
+.badge{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;font:600 11px/20px var(--f-body);text-align:center}
+.nav-foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:10px 6px 0;border-top:1px solid var(--line)}
+.link-btn{border:0;background:none;color:var(--accent);font:600 12.5px var(--f-body);cursor:pointer;padding:4px 0}
+.spv .me-card,.spv #aiLeadBtn{display:none!important}
+/* area utama */
+.main{display:flex;flex-direction:column;min-height:0;min-width:0;gap:10px}
+.page-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 4px 0}
+.page-head .sub{margin-top:2px}
+.page-actions{display:flex;gap:8px}
+.tabs{display:flex;gap:6px;background:var(--app);border:1px solid var(--line);border-radius:12px;padding:6px;overflow-x:auto}
+.tabs button{border:0;background:none;color:#4A5262;font:500 13px var(--f-body);padding:6px 12px;border-radius:8px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.tabs button:hover{background:var(--soft)}
+.tabs button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.tabs .n{font-size:12px;opacity:.8}
+.panels{flex:1;min-height:0;background:var(--app);border:1px solid var(--line);border-radius:var(--r);display:grid;grid-template-columns:300px minmax(0,1fr) 300px;overflow:hidden}
+.report-mode .tabs,.report-mode #left,.report-mode #profile,.report-mode #center>.col-head{display:none!important}
+.report-mode .panels{grid-template-columns:minmax(0,1fr);background:transparent;border:0}
+.report-mode #center{background:transparent}
+.report-mode .scroll{padding:2px 2px 12px}
+/* daftar lead */
 #left{border-right:1px solid var(--line)}
-.me-card{margin:0 18px 14px;padding:14px;border-radius:14px;background:var(--soft);display:flex;gap:12px;align-items:center}
-.me-card input{border:0;background:transparent;font:600 15px var(--f-body);color:var(--ink);width:100%;padding:2px 0;border-bottom:1px dashed var(--line)}
-.seg{display:flex;background:var(--field);border-radius:10px;padding:3px;margin:0 18px 14px}
-.seg button{flex:1;border:0;background:none;padding:7px 4px;border-radius:8px;font:600 12.5px var(--f-body);color:var(--muted);cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--accent-tab);color:var(--accent)}
-.label{font:600 12px var(--f-body);color:var(--muted);padding:0 18px 8px;display:flex;justify-content:space-between}
-.leads{overflow-y:auto;flex:1;padding:0 8px 12px}
-.lead{display:flex;gap:12px;align-items:center;width:100%;padding:11px 10px;border:0;background:none;border-radius:12px;cursor:pointer;text-align:left;color:inherit;position:relative}
+.label{font:600 11.5px var(--f-body);color:var(--muted);padding:12px 16px 6px;display:flex;justify-content:space-between}
+.leads{overflow-y:auto;flex:1;padding:6px 0 12px}
+.lead{display:flex;gap:11px;align-items:center;width:100%;padding:11px 16px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;text-align:left;color:inherit;position:relative}
 .lead:hover{background:var(--soft)}
-.lead[aria-current="true"]{background:var(--soft)}
-.lead[aria-current="true"]::before{content:"";position:absolute;left:-8px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+.lead[aria-current="true"]{background:var(--accent-soft)}
+.lead[aria-current="true"]::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
 .lead .meta{flex:1;min-width:0}
-.lead .top{display:flex;justify-content:space-between;gap:6px}
-.lead b{font-weight:600;font-size:14px}
-.lead .time{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lead .top{display:flex;justify-content:space-between;gap:6px;align-items:baseline}
+.lead b{font-weight:600;font-size:13.5px}
+.lead .time{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
 .lead .prev{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lead .prev.typing{color:var(--accent)}
-.left-foot{padding:12px 18px;border-top:1px solid var(--line)}
-.left-foot{display:flex;flex-direction:column;gap:8px}
-.spv .me-card,.spv #aiLeadBtn{display:none!important}
-.acc-wrap{display:flex;flex-direction:column;gap:14px;max-width:860px;margin:0 auto}
+.empty-list{padding:24px 16px;color:var(--muted);font-size:12.5px;text-align:center}
+.ai-chip{font:600 10px var(--f-body);background:var(--accent-pill);color:var(--accent);border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+.acc-wrap{display:flex;flex-direction:column;gap:12px;max-width:900px;margin:0 auto}
 .wk-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .wk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .wk-tile{gap:4px}
 .corr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .corr-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}
-.corr-note{background:var(--accent-soft);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:13.5px}
+.corr-note{background:var(--accent-soft);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:13px}
 .acc-row{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
-.acc-row label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px}
+.acc-row label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:12.5px}
 .acc-input{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:9px;padding:9px 11px;width:100%}
 .acc-input:focus-visible{outline:2px solid var(--accent);outline-offset:1px;background:var(--app)}
 .acc-pw{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;background:var(--accent-soft)}
 .acc-code{font:600 22px var(--f-mono);letter-spacing:.08em;background:var(--app);padding:8px 16px;border-radius:9px}
 .acc-err{background:var(--hot-soft);color:var(--bad);border-radius:10px;padding:10px 14px}
 .acc-scroll{overflow-x:auto}
-.acc-table{border-collapse:collapse;width:100%;font-size:13.5px}
-.acc-table th,.acc-table td{border-bottom:1px solid var(--line);padding:10px 6px;text-align:left;vertical-align:middle}
+.acc-table{border-collapse:collapse;width:100%;font-size:13px}
+.acc-table th{font-weight:600;color:var(--muted);font-size:12px}
+.acc-table th,.acc-table td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:middle}
 .acc-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 @media (max-width:720px){.acc-row{grid-template-columns:1fr}}
-.ai-btn{margin:0 18px 10px;border-style:dashed;color:var(--accent)}
-.ai-chip{font:600 10px var(--f-body);background:var(--t-blue);color:var(--c-blue);border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:middle}
 .label-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
-.label-opt{text-align:left;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:inherit}
+.label-opt{text-align:left;border:1px solid var(--line);background:var(--app);border-radius:10px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:inherit}
 .label-opt:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}
-.label-opt span{font-size:12.5px;color:var(--muted)}
-.left-foot .btn{width:100%}
-.who-am-i{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
-.link-btn{border:0;background:none;color:var(--accent);font:600 12.5px var(--f-body);cursor:pointer;padding:4px 0}
-/* tengah */
-#center{background:var(--pane)}
-#center .col-head{border-bottom:1px solid var(--line);background:var(--pane)}
+.label-opt span{font-size:12px;color:var(--muted)}
+/* chat */
+#center{background:#FBFCFD}
+#center>.col-head{border-bottom:1px solid var(--line);background:var(--app)}
+.chat-who{display:flex;gap:10px;align-items:center;min-width:0}
+.live-dot::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
+.live-dot{color:var(--good)!important}
 .chat-actions{display:flex;gap:6px;align-items:center}
 .scroll{flex:1;overflow-y:auto;padding:18px 22px}
-.thread{display:flex;flex-direction:column;gap:14px;max-width:720px;margin:0 auto}
-.msg{display:flex;gap:10px;align-items:flex-end;max-width:82%}
+.thread{display:flex;flex-direction:column;gap:12px;max-width:760px;margin:0 auto}
+.day-chip{align-self:center;font-size:11.5px;color:var(--muted);background:var(--field);border-radius:7px;padding:3px 10px}
+.msg{display:flex;gap:10px;align-items:flex-end;max-width:78%}
 .msg .stack{display:flex;flex-direction:column;gap:4px;min-width:0}
-.msg .who{font-size:11.5px;color:var(--muted)}
-.msg .b{background:var(--bubble-lead);padding:10px 14px;border-radius:14px;border-bottom-left-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 2px rgb(0 0 0 / .04)}
-.msg.me{align-self:flex-end;flex-direction:row-reverse}
+.msg .who{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.msg .b{background:var(--bubble-lead);border:1px solid var(--line);padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 2px rgb(20 30 50 / .04)}
+.msg.me{align-self:flex-end}
 .msg.me .stack{align-items:flex-end}
-.msg.me .b{background:var(--bubble-me);color:var(--bubble-me-ink);border-radius:14px;border-bottom-right-radius:4px}
+.msg.me .b{background:var(--bubble-me);border-color:var(--bubble-me);color:var(--bubble-me-ink)}
 .msg.wide{max-width:100%;width:100%}
 .msg.wide .stack{flex:1}
-.note{align-self:center;color:var(--muted);font-size:12.5px;text-align:center;max-width:56ch;background:var(--app);border-radius:999px;padding:5px 14px}
-.typing-row{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12.5px;padding:0 22px 8px;max-width:764px;margin:0 auto;width:100%}
+.note{align-self:center;color:var(--muted);font-size:12px;text-align:center;max-width:60ch;background:var(--field);border-radius:8px;padding:5px 12px}
+.typing-row{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12.5px;padding:0 22px 8px;max-width:804px;margin:0 auto;width:100%}
 .dots{display:inline-flex;gap:3px}
 .dots i{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
 .dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
-.composer-wrap{padding:0 22px 18px}
-.phone-bar{max-width:720px;margin:0 auto 8px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.composer-wrap{padding:12px 16px 14px;border-top:1px solid var(--line);background:var(--app)}
+.phone-bar{max-width:760px;margin:0 auto 8px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
 .phone-bar .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 #micBtn{min-width:200px;padding:14px 22px;font-size:15px;border-radius:999px}
 #micBtn.rec{background:#d9534f;border-color:#d9534f;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 8px rgb(217 83 79 / .2)}}
 @media (prefers-reduced-motion:reduce){#micBtn.rec{animation:none}}
-.composer{max-width:720px;margin:0 auto;display:flex;gap:8px;align-items:end;background:var(--app);border-radius:14px;padding:6px 6px 6px 16px;box-shadow:0 1px 3px rgb(0 0 0 / .05)}
-.composer textarea{flex:1;border:0;background:transparent;color:var(--ink);font:inherit;resize:none;min-height:24px;max-height:150px;padding:9px 0;outline:none}
-.send{width:42px;height:42px;border:0;border-radius:11px;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.composer{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:end}
+.composer textarea{flex:1;border:1px solid var(--line);background:var(--app);border-radius:10px;color:var(--ink);font:inherit;resize:none;min-height:42px;max-height:150px;padding:10px 12px;outline:none}
+.composer textarea:focus{border-color:var(--accent)}
+.send{width:42px;height:42px;border:0;border-radius:10px;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.send:hover:not(:disabled){background:var(--accent-hover)}
 .send:disabled{opacity:.45;cursor:not-allowed}
-.start{margin:auto;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;padding:30px 10px}
+.start{margin:auto;max-width:440px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;padding:30px 10px}
 .start p{margin:0;color:var(--muted)}
-/* kanan */
+/* profil lead */
 #profile{border-left:1px solid var(--line);overflow-y:auto}
-.p-hero{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 18px 18px;text-align:center}
-.p-hero .avatar{width:96px;height:96px;font-size:30px;margin-bottom:6px}
-.status{font:600 12px var(--f-body);padding:3px 10px;border-radius:999px;background:var(--accent-pill);color:var(--accent)}
+.p-hero{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 18px 16px;text-align:center}
+.p-hero .avatar{width:84px;height:84px;font-size:26px;margin-bottom:4px}
+.status{font:600 11.5px var(--f-body);padding:3px 10px;border-radius:999px;background:var(--good-soft);color:var(--good)}
 .status.hot{background:var(--hot-soft);color:var(--hot)}
-.facts{display:flex;flex-direction:column;padding:0 18px 18px}
-.fact{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-top:1px solid var(--line)}
-.fact .k{font-size:11.5px;color:var(--muted);font-weight:600;letter-spacing:.03em;text-transform:uppercase}
-/* kartu penilaian */
-.card{background:var(--app);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.ai-box{margin:0 16px 14px;background:var(--accent-soft);border:1px solid var(--accent-pill);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.ai-box .ai-head{display:flex;gap:6px;align-items:center;font:600 12.5px var(--f-body);color:var(--accent)}
+.ai-box p{margin:0;font-size:12.5px;color:#3D4556}
+.facts{display:flex;flex-direction:column;padding:0 16px 8px}
+.fact{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:12.5px}
+.fact .k{color:var(--muted)}
+.fact b{font-weight:600;text-align:right}
+.sec-title{font:600 12.5px var(--f-body);padding:12px 16px 8px;border-top:1px solid var(--line);margin-top:6px;background:var(--soft)}
+.steps{list-style:none;margin:0;padding:6px 16px 18px;display:flex;flex-direction:column}
+.step{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:start;position:relative;padding-bottom:16px}
+.step:not(:last-child)::after{content:"";position:absolute;left:13px;top:28px;bottom:2px;border-left:2px dashed var(--line)}
+.step .dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--field);color:var(--muted)}
+.step.done .dot{background:var(--accent);color:#fff}
+.step.now .dot{background:var(--accent-soft);color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.step b{font-weight:600;font-size:12.5px;display:block}
+.step span{font-size:11.5px;color:var(--muted)}
+.step time{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+/* kartu */
+.card{background:var(--app);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .card-top{display:flex;justify-content:space-between;align-items:start;gap:10px}
-.score{font:500 1.9rem var(--f-mono);font-variant-numeric:tabular-nums;line-height:1}
-.eyebrow{font:600 11px var(--f-body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.score{font:600 1.8rem var(--f-body);font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.02em}
+.eyebrow{font:600 11px var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .dims{display:flex;flex-direction:column;gap:6px}
-.dim{display:grid;grid-template-columns:140px 1fr 30px;gap:10px;align-items:center;font-size:13px}
-.track{height:7px;border-radius:4px;background:var(--line);overflow:hidden}
-.track i{display:block;height:100%;background:var(--accent)}
+.dim{display:grid;grid-template-columns:140px 1fr 30px;gap:10px;align-items:center;font-size:12.5px}
+.track{height:7px;border-radius:4px;background:var(--field);overflow:hidden}
+.track i{display:block;height:100%;background:var(--accent);border-radius:4px}
 .track i.low{background:var(--hot)}
-.num{font:500 13px var(--f-mono);font-variant-numeric:tabular-nums;text-align:right}
-.pill{font:600 12px var(--f-body);padding:2px 8px;border-radius:6px;white-space:nowrap;display:inline-block}
-.pill.good{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
-.pill.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
-.pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.num{font:500 12.5px var(--f-body);font-variant-numeric:tabular-nums;text-align:right}
+.pill{font:600 11.5px var(--f-body);padding:2px 8px;border-radius:6px;white-space:nowrap;display:inline-block}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.warn{background:#FCF3DE;color:var(--warn)}
+.pill.bad{background:var(--hot-soft);color:var(--bad)}
 .fix{border-left:3px solid var(--hot);padding:2px 0 2px 12px;display:flex;flex-direction:column;gap:4px}
 .fix q{color:var(--muted);font-style:italic}
 .fix .better{background:var(--accent-soft);border-radius:8px;padding:6px 10px}
 .list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
-.list li{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:13.5px}
+.list li{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:13px}
 ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
-.sess{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:13.5px var(--f-body);text-align:left;width:100%;cursor:pointer}
+.sess{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:13px var(--f-body);text-align:left;width:100%;cursor:pointer}
 .sess:hover{color:var(--accent)}
-.report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;max-width:1000px;margin:0 auto}
-/* Report dan Monitor live butuh area lebih lebar dari kolom chat */
-.report-mode .thread{max-width:1040px}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;max-width:1100px;margin:0 auto}
+.report-mode .thread{max-width:1100px}
 details summary{cursor:pointer;font-weight:600}
 .muted{color:var(--muted)}
 .only-mobile{display:none}
-/* responsif: profil jadi panel geser di layar sedang, daftar lead juga di layar kecil */
-@media (max-width:1080px){
-  .app,.app.report-mode{grid-template-columns:270px minmax(0,1fr)}
+/* responsif: profil jadi panel geser di layar sedang; navigasi + daftar lead jadi laci di layar kecil */
+@media (max-width:1240px){
+  .app{grid-template-columns:64px minmax(0,1fr)}
+  .nav{padding:12px 8px;align-items:center}
+  .brand b,.me-card,.menu-label,.nav-item span:not(.ico),.nav-foot #roleLabel{display:none}
+  .nav-item{justify-content:center;padding:10px;position:relative}
+  .nav-item .badge{position:absolute;top:2px;right:2px;min-width:16px;height:16px;line-height:16px;font-size:10px;padding:0 4px}
+  .nav-foot{padding-top:10px;justify-content:center}
+  .panels{grid-template-columns:280px minmax(0,1fr)}
   #profile{position:fixed;inset:0 0 0 auto;width:min(320px,90vw);background:var(--app);z-index:20;box-shadow:-10px 0 30px rgb(0 0 0 / .15);transform:translateX(105%);transition:transform .2s}
   body.show-profile #profile{transform:none}
   .only-mid{display:grid}
 }
-@media (min-width:1081px){.only-mid{display:none}}
+@media (min-width:1241px){.only-mid{display:none}}
 @media (max-width:720px){
-  body{padding-block:0;padding-left:0;padding-right:0}
-  .app,.app.report-mode{grid-template-columns:minmax(0,1fr);border-radius:0}
-  #left{position:fixed;inset:0 auto 0 0;width:min(320px,90vw);background:var(--app);z-index:20;box-shadow:10px 0 30px rgb(0 0 0 / .15);transform:translateX(-105%);transition:transform .2s;padding-top:env(safe-area-inset-top,0px)}
-  body.show-left #left{transform:none}
+  body{padding:0}
+  .app{grid-template-columns:minmax(0,1fr);border-radius:0;padding:8px}
+  .nav{position:fixed;inset:0 auto 0 0;width:64px;border-radius:0;z-index:21;transform:translateX(-105%);transition:transform .2s;padding-top:calc(12px + env(safe-area-inset-top,0px))}
+  #left{position:fixed;inset:0 auto 0 64px;width:min(300px,calc(90vw - 64px));background:var(--app);z-index:20;box-shadow:10px 0 30px rgb(0 0 0 / .15);transform:translateX(calc(-100% - 70px));transition:transform .2s;padding-top:env(safe-area-inset-top,0px)}
+  body.show-left .nav,body.show-left #left{transform:none}
+  .report-mode #left{display:none!important}
+  .panels{grid-template-columns:minmax(0,1fr)}
+  .page-head{padding-top:env(safe-area-inset-top,0px)}
+  .page-head .sub{display:none}
   .only-mobile{display:grid}
-  #center .col-head{padding-top:calc(12px + env(safe-area-inset-top,0px));padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
-  .scroll{padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
-  .composer-wrap{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
-  .msg{max-width:92%}
+  .scroll{padding-left:12px;padding-right:12px}
+  .composer-wrap{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .msg{max-width:90%}
   .dim{grid-template-columns:105px 1fr 28px}
   .report-grid{grid-template-columns:1fr}
 }
 .scrim{display:none}
 body.show-left .scrim,body.show-profile .scrim{display:block;position:fixed;inset:0;background:rgb(0 0 0 / .3);z-index:15}
-@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}#left,#profile{transition:none}}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}.nav,#left,#profile{transition:none}}
+#openLeft{display:none!important} /* menu mobile sudah ada di judul halaman */
 [hidden]{display:none!important}
-body{margin:0}
 </style>
 </head>
 <body>
 
 <div class="app" id="app">
-  <!-- KIRI: daftar lead -->
-  <aside class="col" id="left">
-    <div class="col-head"><h1>Latihan Sales</h1><span class="sub">Mitra franchise</span></div>
+  <!-- Navigasi -->
+  <aside class="nav" id="nav" aria-label="Navigasi">
+    <div class="brand"><div class="logo" aria-hidden="true">A</div><b>Latihan Sales</b></div>
     <div class="me-card">
-      <div class="avatar" id="meAvatar" style="width:42px;height:42px;background:var(--accent)">?</div>
+      <div class="avatar" id="meAvatar">?</div>
       <div style="flex:1;min-width:0">
         <label class="sub" for="salesName">Nama kamu</label>
         <input id="salesName" placeholder="Ketik nama…" maxlength="40" autocomplete="name">
       </div>
     </div>
-    <div class="label"><span>Leads masuk</span><span id="leadCount"></span></div>
-    <button class="btn ai-btn" id="aiLeadBtn" hidden>＋ Lead acak (AI)</button>
-    <div class="leads" id="leads"></div>
-    <div class="left-foot"><button class="btn" id="liveBtn" hidden>Monitor live</button><button class="btn" id="akunBtn" hidden>Kelola akun</button><button class="btn" id="reportBtn" hidden>Lihat report tim</button><button class="btn" id="weekBtn" hidden>Laporan mingguan</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
+    <nav class="menu">
+      <div class="menu-label">Menu</div>
+      <button class="nav-item" id="chatNav" data-view="chat" title="Ruang latihan"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span id="chatNavLabel">Ruang latihan</span><span class="badge" id="navCount" hidden></span></button>
+      <button class="nav-item" id="liveBtn" data-view="live" title="Monitor live" hidden><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span>Monitor live</span></button>
+      <button class="nav-item" id="weekBtn" data-view="mingguan" title="Laporan mingguan" hidden><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span><span>Laporan mingguan</span></button>
+      <button class="nav-item" id="reportBtn" data-view="report" title="Report tim" hidden><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span><span>Report tim</span></button>
+      <button class="nav-item" id="akunBtn" data-view="akun" title="Kelola akun" hidden><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>Kelola akun</span></button>
+    </nav>
+    <div class="nav-foot"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn" title="Keluar">Keluar</button></div>
   </aside>
 
-  <!-- TENGAH: chat -->
-  <section class="col" id="center">
-    <div class="col-head">
-      <div style="display:flex;gap:10px;align-items:center;min-width:0">
-        <button class="icon-btn only-mobile" id="openLeft" aria-label="Daftar lead">☰</button>
-        <div style="min-width:0"><h2 id="chatTitle">Pilih lead</h2><div class="sub" id="chatSub">Klik salah satu lead di kiri untuk mulai</div></div>
-      </div>
-      <div class="chat-actions">
-        <button class="btn primary" id="gradeBtn" hidden disabled>Nilai sesi</button>
-        <button class="btn" id="resetBtn" hidden>Ulang</button>
-        <button class="icon-btn only-mid" id="openProfile" aria-label="Profil lead" hidden>ⓘ</button>
-      </div>
+  <main class="main">
+    <header class="page-head">
+      <button class="icon-btn only-mobile" id="openNav" aria-label="Menu">☰</button>
+      <div style="min-width:0;flex:1"><h1 id="pageTitle">Ruang latihan</h1><p class="sub" id="pageSub"></p></div>
+      <div class="page-actions"><button class="btn primary" id="aiLeadBtn" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Lead acak (AI)</button></div>
+    </header>
+    <div class="tabs" id="tabs">
+      <button data-f="all" aria-pressed="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>Semua lead <span class="n" id="leadCount"></span></button>
+      <button data-f="mine"><span id="mineLabel">Lead kamu</span> <span class="n" id="mineCount"></span></button>
+      <button data-f="done">Sudah dinilai <span class="n" id="doneCount"></span></button>
     </div>
-    <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
-    <div class="typing-row" id="typingRow" hidden><span class="dots"><i></i><i></i><i></i></span><span id="typingText"></span></div>
-    <div class="composer-wrap" id="composerWrap">
-      <div class="phone-bar" id="phoneBar" hidden><div class="sub" id="heard" aria-live="polite"></div><div class="row"><button class="btn primary" id="micBtn">Tekan untuk bicara</button><button class="btn" id="hangBtn">Tutup telepon &amp; nilai</button></div></div>
-      <div class="composer">
-        <textarea id="input" rows="1" placeholder="Tulis pesan…" aria-label="Pesan" disabled></textarea>
-        <button class="send" id="sendBtn" aria-label="Kirim" disabled>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
-        </button>
-      </div>
-    </div>
-  </section>
+    <div class="panels">
+      <!-- daftar lead -->
+      <aside class="col" id="left"><div class="leads" id="leads"></div></aside>
 
-  <!-- KANAN: profil lead -->
-  <aside class="col" id="profile"></aside>
+      <!-- chat -->
+      <section class="col" id="center">
+        <div class="col-head">
+          <div class="chat-who">
+            <button class="icon-btn only-mobile" id="openLeft" aria-label="Menu dan daftar lead">☰</button>
+            <span id="chatAvatar"></span>
+            <div style="min-width:0"><h2 id="chatTitle">Pilih lead</h2><div class="sub" id="chatSub">Klik salah satu lead di kiri untuk mulai</div></div>
+          </div>
+          <div class="chat-actions">
+            <button class="btn primary" id="gradeBtn" hidden disabled>Nilai sesi</button>
+            <button class="btn" id="resetBtn" hidden>Ulang</button>
+            <button class="icon-btn only-mid" id="openProfile" aria-label="Profil lead" hidden>ⓘ</button>
+          </div>
+        </div>
+        <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
+        <div class="typing-row" id="typingRow" hidden><span class="dots"><i></i><i></i><i></i></span><span id="typingText"></span></div>
+        <div class="composer-wrap" id="composerWrap">
+          <div class="phone-bar" id="phoneBar" hidden><div class="sub" id="heard" aria-live="polite"></div><div class="row"><button class="btn primary" id="micBtn">Tekan untuk bicara</button><button class="btn" id="hangBtn">Tutup telepon &amp; nilai</button></div></div>
+          <div class="composer">
+            <textarea id="input" rows="1" placeholder="Tulis balasan…" aria-label="Pesan" disabled></textarea>
+            <button class="send" id="sendBtn" aria-label="Kirim" disabled>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- profil lead -->
+      <aside class="col" id="profile"></aside>
+    </div>
+  </main>
 </div>
 <div class="scrim" id="scrim"></div>
 
@@ -621,10 +699,18 @@ api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=$("liveBtn"
 $("logoutBtn").onclick=async()=>{ try{ await fetch("/api/logout",{method:"POST"}); }catch{} location.href="/login"; };
 
 // ===== render =====
+let leadFilter="all";
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{ leadFilter=b.dataset.f; document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",String(x===b))); render(); });
 function renderLeads(){
-  $("leadCount").textContent=PERSONAS.length||"";
-  if(!K){ $("leads").replaceChildren(el("p",{className:"sub",style:"padding:0 10px",textContent:knowledgeError||"Memuat database pengetahuan…"})); return; }
-  $("leads").replaceChildren(...PERSONAS.map(p=>{
+  const mine=p=>{ const h=holderOf(p); return isSpv?!!h:!!h&&isMine(h); }, done=p=>!!chats[p.id]?.evalRec;
+  $("leadCount").textContent=PERSONAS.length||""; $("mineCount").textContent=PERSONAS.filter(mine).length||""; $("doneCount").textContent=PERSONAS.filter(done).length||"";
+  $("mineLabel").textContent=isSpv?"Sudah diambil":"Lead kamu";
+  const ongoing=PERSONAS.filter(p=>chats[p.id]&&!chats[p.id].evaluated).length;
+  $("navCount").hidden=!ongoing; $("navCount").textContent=ongoing;
+  const list=PERSONAS.filter(p=>leadFilter==="mine"?mine(p):leadFilter==="done"?done(p):true);
+  if(!K){ $("leads").replaceChildren(el("p",{className:"empty-list",textContent:knowledgeError||"Memuat database pengetahuan…"})); return; }
+  if(K&&!list.length){ $("leads").replaceChildren(el("p",{className:"empty-list",textContent:leadFilter==="done"?"Belum ada lead yang dinilai.":"Belum ada lead di sini."})); return; }
+  $("leads").replaceChildren(...list.map(p=>{
     const c=chats[p.id], last=c?.transcript[c.transcript.length-1];
     const typing=busyId===p.id;
     const prev=typing?"sedang mengetik…":c?.evalRec?`Dinilai: ${c.evalRec.eval.skor}/100`:last?(last.role==="sales"?"Kamu: ":"")+last.text:p.latar;
@@ -643,16 +729,28 @@ function renderProfile(){
   if(!p){ box.replaceChildren(el("div",{className:"col-head"},el("h2",{textContent:"Profil lead"})),el("p",{className:"muted",style:"padding:0 18px",textContent:"Pilih lead untuk melihat profilnya."})); return; }
   const c=chats[p.id];
   const status=!c?["Lead baru",""]:c.evalRec?[c.evalRec.eval.hasil||"Sudah dinilai",c.evalRec.eval.hasil==="Lanjut next step"?"":"hot"]:c.ended?["Chat ditutup","hot"]:["Sedang dihubungi",""];
-  const fact=(k,v)=>el("div",{className:"fact"},el("span",{className:"k",textContent:k}),el("span",{textContent:v}));
+  const fact=(k,v)=>el("div",{className:"fact"},el("span",{className:"k",textContent:k}),el("b",{textContent:v}));
+  const firstSales=c?.transcript.find(m=>m.role==="sales");
+  const steps=[["Lead masuk",c?"Pesan pertama dari lead":"Belum dimulai",c?.transcript[0]?.t,!!c],
+    ["Sedang dihubungi",firstSales?`${c.transcript.filter(m=>m.role==="sales").length} pesan terkirim`:"Balas pesan lead",firstSales?.t,!!firstSales],
+    ["Label status",c?.label||"Dipilih saat sesi selesai",null,!!c?.label],
+    ["Dinilai coach",c?.evalRec?`Skor ${c.evalRec.eval.skor}/100 · ${c.evalRec.eval.hasil||""}`:"Tekan Nilai sesi",c?.evalRec?.createdAt,!!c?.evalRec]];
+  const nowIdx=steps.findIndex(x=>!x[3]);
+  const ICO=["M22 12h-6l-2 3h-4l-2-3H2","M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z","M20.59 13.41 13.42 20.6a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01","M20 6 9 17l-5-5"];
+  const icon=d=>{ const x=document.createElementNS("http://www.w3.org/2000/svg","svg"); x.setAttribute("viewBox","0 0 24 24"); x.setAttribute("width","14"); x.setAttribute("height","14"); x.setAttribute("fill","none"); x.setAttribute("stroke","currentColor"); x.setAttribute("stroke-width","2"); x.setAttribute("stroke-linecap","round"); x.setAttribute("stroke-linejoin","round"); x.innerHTML=`<path d="${d}"/>`; return x; };
   box.replaceChildren(
     el("div",{className:"col-head"},el("h2",{textContent:"Profil lead"}),el("button",{className:"icon-btn only-mid",ariaLabel:"Tutup",textContent:"✕",onclick:()=>document.body.classList.remove("show-profile")})),
-    el("div",{className:"p-hero"},av(p,96),el("h2",{textContent:p.panggilan}),el("span",{className:"status "+status[1],textContent:status[0]})),
+    el("div",{className:"p-hero"},av(p,84),el("h2",{textContent:p.panggilan}),el("span",{className:"status "+status[1],textContent:status[0]})),
+    // profil singkat saja; kendala tersembunyi dan pemicu tetap dipakai bot di brief roleplay
+    el("div",{className:"ai-box"},el("div",{className:"ai-head"},icon("M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"),"Profil singkat"),el("p",{textContent:p.latar})),
     el("div",{className:"facts"},
-      // profil singkat saja; kendala tersembunyi dan pemicu tetap dipakai bot di brief roleplay
-      fact("Profil",p.latar),
+      fact("Kategori",p.ai?"Lead acak (AI)":"Database tim"),
       holderOf(p)?fact("Dipegang oleh",isMine(holderOf(p))?`${holderOf(p)} (kamu)`:holderOf(p)):null,
-      holderOf(p)&&(isMine(holderOf(p))||isSpv)?el("button",{className:"btn",style:"margin-top:10px",textContent:"Lepas lead",onclick:()=>releaseLead(p)}):null,
-      c?.evalRec?fact("Skor sesi",`${c.evalRec.eval.skor} / 100`):null)
+      c?.evalRec?fact("Skor sesi",`${c.evalRec.eval.skor} / 100`):null,
+      holderOf(p)&&(isMine(holderOf(p))||isSpv)?el("button",{className:"btn",style:"margin-top:8px",textContent:"Lepas lead",onclick:()=>releaseLead(p)}):null),
+    el("div",{className:"sec-title",textContent:"Tahapan sesi"}),
+    el("ol",{className:"steps"},steps.map(([t,d,at,ok],i)=>el("li",{className:"step"+(ok?" done":i===nowIdx?" now":"")},
+      el("span",{className:"dot"},icon(ICO[i])),el("div",{},el("b",{textContent:t}),el("span",{textContent:d})),el("time",{textContent:at?fmtTime(at):""}))))
   );
 }
 
@@ -662,8 +760,7 @@ function msgRow(m,p,c){
   if(m.role==="eval") return el("div",{className:"msg wide"},el("div",{className:"stack"},el("div",{className:"who",textContent:"Coach · hasil penilaian"}),evalCard(m.rec,false)));
   const me=m.role==="sales";
   return el("div",{className:"msg"+(me?" me":"")},
-    me?el("div",{className:"avatar",textContent:initials(c.salesName),style:"width:32px;height:32px;font-size:12px;background:var(--accent)"}):av(p,32),
-    el("div",{className:"stack"},el("div",{className:"who",textContent:`${me?"Kamu":p.panggilan}, ${fmtTime(m.t)}`}),el("div",{className:"b",textContent:m.text})));
+    el("div",{className:"stack"},el("div",{className:"b",textContent:m.text}),el("div",{className:"who",textContent:fmtTime(m.t)})));
 }
 
 function renderChat(){
@@ -680,7 +777,9 @@ function renderChat(){
       el("button",{className:"btn only-mobile",textContent:"Buka daftar lead",onclick:()=>document.body.classList.add("show-left")})));
     return;
   }
-  $("chatTitle").textContent=p.panggilan; $("chatSub").textContent=p.latar;
+  $("chatTitle").textContent=p.panggilan; $("chatAvatar").replaceChildren(av(p,40));
+  $("chatSub").textContent=!c?"Lead baru":c.evalRec?`Sudah dinilai · ${c.evalRec.eval.skor}/100`:c.ended?"Percakapan selesai":busyId===p.id?"sedang mengetik…":"Sedang dihubungi";
+  $("chatSub").classList.toggle("live-dot",!!c&&!c.ended);
   if(!c){
     $("gradeBtn").hidden=$("resetBtn").hidden=true; setComposer(false);
     const ok=salesName()&&sample, h=holderOf(p), mine=isMine(h);
@@ -701,26 +800,32 @@ function renderChat(){
   $("gradeBtn").hidden=false; $("resetBtn").hidden=false;
   $("gradeBtn").disabled=busyId!==null||c.evaluated||c.items.some(m=>m.role==="label")||!c.transcript.some(m=>m.role==="sales");
   setComposer(busyId===null&&!c.ended);
-  th.replaceChildren(...c.items.map(m=>msgRow(m,p,c)));
+  th.replaceChildren(el("div",{className:"day-chip",textContent:c.mode==="followup"?"3 hari lalu":"Hari ini"}),...c.items.map(m=>msgRow(m,p,c)));
   if(c.evaluated) th.append(el("div",{className:"note"},"Sesi selesai. Tekan ",el("b",{textContent:"Ulang"})," untuk latihan lagi dengan lead ini."));
   $("scroll").scrollTop=$("scroll").scrollHeight;
 }
 function setComposer(on){ $("input").disabled=!on; $("sendBtn").disabled=!on; $("input").placeholder=on?"Tulis balasan sebagai sales…":"Tulis pesan…"; }
 
 function render(){
-  $("app").classList.toggle("report-mode",view==="report"||view==="live"||view==="akun"||view==="mingguan");
-  $("reportBtn").textContent=!isSpv&&view==="report"?"Kembali ke chat":"Lihat report tim";
-  $("liveBtn").textContent=!isSpv&&view==="live"?"Kembali ke chat":"Monitor live";
+  const rep=["report","live","akun","mingguan"].includes(view);
+  $("app").classList.toggle("report-mode",rep);
+  document.querySelectorAll(".nav-item").forEach(b=>b.setAttribute("aria-current",String(b.dataset.view===(view==="watch"?"live":view))));
+  $("chatNavLabel").textContent=isSpv?"Leads":"Ruang latihan";
+  $("chatAvatar").replaceChildren(); $("chatSub").classList.remove("live-dot");
   syncStream();
   renderLeads();
   if(view!=="chat") syncPhoneBar();
-  if(view==="report"){ renderReport(); return; }
-  if(view==="live"){ renderLive(); return; }
-  if(view==="watch"){ renderWatch(); return; }
-  if(view==="akun"){ renderAccounts(); return; }
-  if(view==="mingguan"){ renderWeekly(); return; }
-  $("composerWrap").hidden=false; $("center").querySelector(".chat-actions").hidden=false;
-  renderChat(); renderProfile();
+  if(view==="report") renderReport();
+  else if(view==="live") renderLive();
+  else if(view==="watch") renderWatch();
+  else if(view==="akun") renderAccounts();
+  else if(view==="mingguan") renderWeekly();
+  else { $("composerWrap").hidden=false; $("center").querySelector(".chat-actions").hidden=false; renderChat(); renderProfile(); }
+  // Judul halaman: di halaman SPV memakai judul view; di ruang latihan menyapa sales
+  if(rep){ $("pageTitle").textContent=$("chatTitle").textContent; $("pageSub").textContent=$("chatSub").textContent; }
+  else{ const n=salesName().split(" ")[0];
+    $("pageTitle").textContent=isSpv?(view==="watch"?"Monitor live":"Leads"):"Ruang latihan";
+    $("pageSub").textContent=isSpv?"Lead yang sedang dipegang tim dan isi percakapannya.":n?`Halo ${n}, pilih lead lalu latihan sampai dinilai coach.`:"Isi nama kamu dulu, lalu pilih lead untuk mulai."; }
 }
 
 // ===== roleplay =====
@@ -926,11 +1031,12 @@ $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.
 $("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; askLabel(c); };
 $("aiLeadBtn").onclick=generateLead;
 $("resetBtn").onclick=()=>{ if(busyId) return; if(recog) recog.abort(); if(audio) audio.pause(); delete chats[activeId]; render(); };
+$("chatNav").onclick=()=>{ view="chat"; document.body.classList.remove("show-left"); render(); };
 $("weekBtn").onclick=()=>{ if(!isSpv) return; view="mingguan"; document.body.classList.remove("show-left"); loadWeekly(); render(); };
 $("akunBtn").onclick=()=>{ if(!isSpv) return; view="akun"; accountMsg=null; document.body.classList.remove("show-left"); loadAccounts(); render(); };
 $("liveBtn").onclick=()=>{ if(!isSpv) return; view="live"; document.body.classList.remove("show-left"); render(); };
 $("reportBtn").onclick=()=>{ if(!isSpv) return; view=view==="report"&&!isSpv?"chat":"report"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
-$("openLeft").onclick=()=>document.body.classList.add("show-left");
+$("openLeft").onclick=$("openNav").onclick=()=>document.body.classList.add("show-left");
 $("openProfile").onclick=()=>document.body.classList.add("show-profile");
 $("scrim").onclick=()=>document.body.classList.remove("show-left","show-profile");
 
