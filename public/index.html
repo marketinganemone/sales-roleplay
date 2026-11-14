@@ -62,6 +62,12 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .lead .prev.typing{color:var(--accent)}
 .left-foot{padding:12px 18px;border-top:1px solid var(--line)}
 .left-foot{display:flex;flex-direction:column;gap:8px}
+.ai-btn{margin:0 18px 10px;border-style:dashed;color:var(--accent)}
+.ai-chip{font:600 10px var(--f-body);background:var(--t-blue);color:var(--c-blue);border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:middle}
+.label-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.label-opt{text-align:left;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:inherit}
+.label-opt:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}
+.label-opt span{font-size:12.5px;color:var(--muted)}
 .left-foot .btn{width:100%}
 .who-am-i{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
 .link-btn{border:0;background:none;color:var(--accent);font:600 12.5px var(--f-body);cursor:pointer;padding:4px 0}
@@ -171,6 +177,7 @@ body{margin:0}
       </div>
     </div>
     <div class="label"><span>Leads masuk</span><span id="leadCount"></span></div>
+    <button class="btn ai-btn" id="aiLeadBtn" hidden>＋ Lead acak (AI)</button>
     <div class="leads" id="leads"></div>
     <div class="left-foot"><button class="btn" id="reportBtn" hidden>Lihat report tim</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
   </aside>
@@ -238,6 +245,15 @@ const TINTS=["peach","blue","mint","yellow","cyan"];
 let K=null, PERSONAS=[], knowledgeError="";
 const kendalaById=id=>K?.kendala.find(k=>k.id===id);
 const isReroute=k=>/reroute/i.test(k?.recoverability||"");
+// Label status lead yang dipilih sales setelah chat; mengikuti tag next step di database tim.
+const LABELS=[
+  ["Hot","Modal dan pengelola jelas, siap tanda minat atau survey dalam waktu dekat."],
+  ["Warm","Tertarik, kendalanya bisa diatasi, sudah ada next step terjadwal (Zoom, simulasi, diskusi pasangan)."],
+  ["Nurture","Belum siap (modal, timeline, cuma cari info). Follow up berkala, jangan dikejar agresif."],
+  ["Cold","Tidak merespons lagi atau menolak dengan tegas."],
+  ["Non-franchise","Orang tua murid atau bukan calon mitra. Dialihkan ke outlet."],
+  ["Pencari kerja","Mencari lowongan pengajar. Dialihkan ke kanal rekrutmen."]
+];
 
 const DIMS = [
   ["rapport","Empati & validasi"],["discovery","Probing"],["objection","Handling objection"],
@@ -275,7 +291,7 @@ async function api(path,body){
 function parseJson(t){ const a=t.indexOf("{"), b=t.lastIndexOf("}"); if(a<0||b<a) throw {code:"invalid_json",message:t}; return JSON.parse(t.slice(a,b+1)); }
 console.assert(parseJson('Hasil: {"a":1} selesai').a===1);
 const sample=Object.assign(
-  (input,opts={})=>api("/api/claude",{messages:typeof input==="string"?[{role:"user",content:input}]:input,mode:opts.modelTier==="complex"?"grade":"chat"}),
+  (input,opts={})=>api("/api/claude",{messages:typeof input==="string"?[{role:"user",content:input}]:input,mode:opts.modelTier==="complex"?"grade":(opts.mode||"chat")}),
   {json:async(input,opts)=>parseJson((await sample(input,opts)).text)});
 const db=true;
 
@@ -291,6 +307,7 @@ syncMe();
 async function loadKnowledge(){
   try{
     K=await api("/api/knowledge"); knowledgeError="";
+    $("aiLeadBtn").hidden=false;
     PERSONAS=K.personas.map((p,i)=>({...p,panggilan:p.nama.split(",")[0].trim(),warna:TINTS[i%TINTS.length]}));
   }catch(e){ knowledgeError=e.message||"Database pengetahuan gagal dimuat."; }
   render();
@@ -310,7 +327,7 @@ function renderLeads(){
     const typing=busyId===p.id;
     const prev=typing?"sedang mengetik…":c?.evalRec?`Dinilai: ${c.evalRec.eval.skor}/100`:last?(last.role==="sales"?"Kamu: ":"")+last.text:p.latar;
     const b=el("button",{className:"lead"},av(p,42),
-      el("div",{className:"meta"},el("div",{className:"top"},el("b",{textContent:p.panggilan}),el("span",{className:"time",textContent:last?fmtTime(last.t):""})),
+      el("div",{className:"meta"},el("div",{className:"top"},el("b",{},p.panggilan,p.ai?el("span",{className:"ai-chip",textContent:"AI"}):null),el("span",{className:"time",textContent:last?fmtTime(last.t):""})),
         el("div",{className:"prev"+(typing?" typing":""),textContent:prev})));
     b.setAttribute("aria-current",view==="chat"&&activeId===p.id);
     b.onclick=()=>{ activeId=p.id; view="chat"; document.body.classList.remove("show-left"); render(); };
@@ -337,6 +354,7 @@ function renderProfile(){
 
 function msgRow(m,p,c){
   if(m.role==="note") return el("div",{className:"note",textContent:m.text});
+  if(m.role==="label") return labelPicker(c);
   if(m.role==="eval") return el("div",{className:"msg wide"},el("div",{className:"stack"},el("div",{className:"who",textContent:"Coach · hasil penilaian"}),evalCard(m.rec,false)));
   const me=m.role==="sales";
   return el("div",{className:"msg"+(me?" me":"")},
@@ -367,7 +385,7 @@ function renderChat(){
     return;
   }
   $("gradeBtn").hidden=false; $("resetBtn").hidden=false;
-  $("gradeBtn").disabled=busyId!==null||c.evaluated||!c.transcript.some(m=>m.role==="sales");
+  $("gradeBtn").disabled=busyId!==null||c.evaluated||c.items.some(m=>m.role==="label")||!c.transcript.some(m=>m.role==="sales");
   setComposer(busyId===null&&!c.ended);
   th.replaceChildren(...c.items.map(m=>msgRow(m,p,c)));
   if(c.evaluated) th.append(el("div",{className:"note"},"Sesi selesai. Tekan ",el("b",{textContent:"Ulang"})," untuk latihan lagi dengan lead ini."));
@@ -457,7 +475,7 @@ async function leadTurn(c){
   }
   cancelAnimationFrame(raf);
   busyId=null; render();
-  if(c.ended&&!c.evaluated) grade(c); else if(activeId===c.persona.id) $("input").focus();
+  if(c.ended&&!c.evaluated) askLabel(c); else if(activeId===c.persona.id) $("input").focus();
 }
 
 async function send(){
@@ -470,12 +488,64 @@ async function send(){
 $("sendBtn").onclick=send;
 $("input").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); send(); } });
 $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.style.height=Math.min(150,e.target.scrollHeight)+"px"; });
-$("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; c.ended=true; grade(c); };
+$("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; askLabel(c); };
+$("aiLeadBtn").onclick=generateLead;
 $("resetBtn").onclick=()=>{ if(busyId) return; delete chats[activeId]; render(); };
 $("reportBtn").onclick=()=>{ if(!isSpv) return; view=view==="report"?"chat":"report"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };
 $("openLeft").onclick=()=>document.body.classList.add("show-left");
 $("openProfile").onclick=()=>document.body.classList.add("show-profile");
 $("scrim").onclick=()=>document.body.classList.remove("show-left","show-profile");
+
+
+// ===== Label status lead =====
+function labelPicker(c){
+  return el("div",{className:"msg wide"},el("div",{className:"stack"},el("div",{className:"who",textContent:"Coach"}),
+    el("div",{className:"card"},el("h3",{textContent:"Kamu labelin lead ini sebagai apa?"}),
+      el("div",{className:"label-grid"},LABELS.map(([name,desc])=>{
+        const b=el("button",{className:"label-opt",disabled:busyId!==null},el("b",{textContent:name}),el("span",{textContent:desc}));
+        b.onclick=()=>chooseLabel(c,name); return b;
+      })))));
+}
+// Sebelum dinilai, sales wajib memberi label status lead
+function askLabel(c){
+  c.ended=true;
+  if(c.label) return grade(c);
+  if(!c.items.some(m=>m.role==="label")) c.items.push({role:"label"});
+  render();
+}
+function chooseLabel(c,name){
+  c.label=name; c.items=c.items.filter(m=>m.role!=="label");
+  c.items.push({role:"note",text:`Kamu melabeli lead ini: ${name}`});
+  grade(c);
+}
+
+// ===== Lead acak dari AI =====
+const PERSONA_FIELDS=["nama","latar","gaya","kendalaUcap","kendalaTersembunyi","pemicuTerbuka","pemicuTertutup","kalimatPembuka","kriteriaSukses"];
+async function generateLead(){
+  const btn=$("aiLeadBtn"); if(btn.disabled||!K) return;
+  // Kategori dan level diacak di sini supaya sebarannya merata; AI hanya mengisi karakternya
+  const kat=Math.random()<0.1?null:pick(K.kendala.filter(k=>k.id!=="K11"),1)[0];
+  const level=pick(["Mudah","Sedang","Sulit"],1)[0];
+  const kasus=K.kasus.filter(k=>kat&&k.kategoriId===kat.id).slice(0,5);
+  const contoh=Object.fromEntries(PERSONA_FIELDS.map(f=>[f,K.personas[0]?.[f]||""]));
+  btn.disabled=true; btn.textContent="Membuat lead…";
+  try{
+    const p=await sample.json(`Buat SATU persona lead fiktif untuk latihan roleplay tim sales franchise Anemone Indonesia (bimbel calistung "Cara Baca Ajaib"). Persona harus realistis untuk Indonesia dan berbeda dari persona yang sudah ada: ${PERSONAS.map(x=>x.nama).join("; ")}.
+
+Kategori kendala utama: ${kat?`${kat.id} ${kat.kategori}. ${kat.definisi} Contoh ucapan lead: ${kat.sinyal}`:"tidak ada kendala besar (lead panas yang siap closing; tantangannya menjaga momentum dan kejelasan proses)"}
+Tingkat kesulitan: ${level}.
+${kasus.length?`Kasus nyata sebagai inspirasi (jangan disalin persis):\n${kasus.map(k=>`- ${k.profil}: ${k.ucapan}`).join("\n")}\n`:""}
+Contoh format dari database tim: ${JSON.stringify(contoh)}
+
+Balas HANYA JSON dengan field persis ini: {"nama":"Panggilan, deskripsi singkat (mis. 'Bu Rini, guru honorer')","latar":"1 kalimat latar belakang, boleh sebut umur dan kota","gaya":"gaya komunikasi","kendalaUcap":"yang diucapkan terang-terangan","kendalaTersembunyi":"kekhawatiran yang tidak diucapkan","pemicuTerbuka":"hal yang membuat lead terbuka","pemicuTertutup":"hal yang membuat lead menutup diri","kalimatPembuka":"pesan WhatsApp pertama lead ke sales","kriteriaSukses":"apa yang harus dicapai sales di roleplay ini"}`,{mode:"quick"});
+    if(PERSONA_FIELDS.some(f=>typeof p?.[f]!=="string"||!p[f].trim())) throw new Error("persona tidak lengkap");
+    const id="AI-"+Date.now();
+    PERSONAS.unshift({...Object.fromEntries(PERSONA_FIELDS.map(f=>[f,p[f].trim()])),id,kategoriId:kat?.id||"-",level,
+      kasusRujukan:kasus.slice(0,3).map(k=>k.id),panggilan:p.nama.split(",")[0].trim(),warna:TINTS[PERSONAS.length%TINTS.length],ai:true});
+    activeId=id; view="chat"; btn.textContent="＋ Lead acak (AI)";
+  }catch(e){ btn.textContent=e?.code==="rate_limited"?"Tunggu sebentar, coba lagi":"Gagal, coba lagi"; }
+  btn.disabled=false; render();
+}
 
 // ===== penilaian =====
 function evalPrompt(c){
@@ -508,6 +578,12 @@ ${kasus.map(k=>`- ${k.id} (${k.hasil}): ${k.pelajaran}`).join("\n")||"-"}
 TRANSKRIP:
 ${chat}
 
+LABEL STATUS LEAD
+Sales melabeli lead ini sebagai: ${c.label||"-"}
+Definisi label tim:
+${LABELS.map(([n,d])=>`- ${n}: ${d}`).join("\n")}
+Tentukan label yang paling tepat berdasarkan kondisi lead di akhir percakapan, lalu bandingkan dengan pilihan sales.
+
 RUBRIK (skor 1–5 per dimensi; 1 = buruk/tidak dilakukan, 3 = cukup, 5 = sangat baik):
 - rapport: mengakui kekhawatiran lead sebelum menjawab dan membangun kepercayaan.${rub("empati")}
 - discovery: menggali akar kendala dengan pertanyaan terbuka sebelum menjelaskan/menjual.${rub("probing")}
@@ -526,6 +602,7 @@ Balas HANYA dengan satu objek JSON persis dengan bentuk ini:
  "jebakan": [{"pertanyaan":"...","nilai":"lolos"|"kurang"|"terjebak"|"tidak muncul","catatan":"..."}],
  "kekuatan": ["maks 3 poin spesifik"],
  "perbaikan": [{"masalah":"...","kutipan":"kalimat sales yang bermasalah, persis dari transkrip, atau kosong","contoh_lebih_baik":"contoh kalimat yang lebih baik, mengikuti strategi dan contoh respons di panduan"}],
+ "label": {"benar":"salah satu label di atas","tepat":true|false,"catatan":"alasan singkat"},
  "fokus_latihan": "satu kalimat: hal paling penting untuk dilatih berikutnya"
 }
 Masukkan kendala tersembunyi persona sebagai salah satu item "kendala". Berikan 2–4 poin perbaikan, urut dari yang paling berdampak.`;
@@ -537,7 +614,7 @@ async function grade(c){
   try{
     const ev=await sample.json(evalPrompt(c),{modelTier:"complex",cache:false});
     ev.skor=totalScore(ev.dimensi); c.evaluated=true;
-    const rec={salesName:c.salesName,salesKey:keyOf(c.salesName),persona:c.persona.panggilan,personaId:c.persona.id,difficulty:c.diff.label,
+    const rec={salesName:c.salesName,salesKey:keyOf(c.salesName),persona:c.persona.panggilan,personaId:c.persona.id,difficulty:c.diff.label,label:c.label,
       kendala:c.kendala,jebakan:c.jebakan,transcript:c.transcript.map(({role,text})=>({role,text})),eval:ev,createdAt:Date.now()};
     c.evalRec=rec; c.items.push({role:"eval",rec});
     if(db){
@@ -560,6 +637,7 @@ function evalCard(rec,withTranscript){
         el("h2",{textContent:"Hasil penilaian"})),
       el("div",{style:"text-align:right"},el("div",{className:"score",textContent:s}),el("span",{className:"pill "+hasilTone,textContent:ev.hasil||"-"}))),
     dimBars(ev.dimensi),
+    ev.label?el("div",{},el("b",{textContent:"Label lead: "}),`${rec.label||"-"} `,el("span",{className:"pill "+(ev.label.tepat?"good":"bad"),textContent:ev.label.tepat?"tepat":`seharusnya ${ev.label.benar}`}),ev.label.catatan?el("div",{className:"muted",textContent:ev.label.catatan}):null):null,
     ev.fokus_latihan?el("div",{},el("b",{textContent:"Fokus latihan: "}),ev.fokus_latihan):null,
     el("h3",{textContent:"Yang perlu diperbaiki"}),
     (ev.perbaikan||[]).map(p=>el("div",{className:"fix"},el("b",{textContent:p.masalah}),p.kutipan?el("q",{textContent:p.kutipan}):null,
@@ -607,6 +685,7 @@ function salesCard(key,list){
   const avg=Math.round(list.reduce((a,s)=>a+(s.eval.skor??totalScore(s.eval.dimensi)),0)/list.length);
   const weakest=[...DIMS].sort((a,b)=>avgDims[a[0]]-avgDims[b[0]]).slice(0,2).map(d=>d[1]);
   const traps=list.flatMap(s=>s.eval.jebakan||[]).filter(j=>j.nilai!=="tidak muncul");
+  const labeled=list.filter(s=>s.eval.label), labelAcc=labeled.length?Math.round(labeled.filter(s=>s.eval.label.tepat).length/labeled.length*100):null;
   const trapPass=traps.length?Math.round(traps.filter(j=>j.nilai==="lolos").length/traps.length*100):null;
   const trend=list.length>1?(list[0].eval.skor??0)-(list[1].eval.skor??0):null;
   const c=coaching[key];
@@ -622,6 +701,7 @@ function salesCard(key,list){
     dimBars(avgDims,true),
     el("div",{},el("b",{textContent:"Paling perlu dilatih: "}),weakest.join(" dan ")),
     trapPass!=null?el("div",{},el("b",{textContent:"Lolos jebakan: "}),`${trapPass}% dari ${traps.length} pertanyaan`):null,
+    labelAcc!=null?el("div",{},el("b",{textContent:"Label tepat: "}),`${labelAcc}% dari ${labeled.length} sesi`):null,
     list[0].eval.fokus_latihan?el("div",{},el("b",{textContent:"Fokus terbaru: "}),list[0].eval.fokus_latihan):null,
     c?el("div",{style:"background:var(--accent-soft);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px"},
       el("div",{className:"eyebrow",textContent:`Ringkasan coaching · ${c.jumlahSesi} sesi · ${fmtDate(c.updatedAt)}`}),
@@ -641,7 +721,7 @@ function salesCard(key,list){
 async function makeCoaching(key,name,list,btn){
   if(!sample||!db) return;
   btn.disabled=true; btn.textContent="Menyusun ringkasan…";
-  const recent=list.slice(0,10).map(s=>({tanggal:fmtDate(s.createdAt),persona:s.persona,kesulitan:s.difficulty,skor:s.eval.skor,hasil:s.eval.hasil,dimensi:s.eval.dimensi,perbaikan:s.eval.perbaikan,jebakan:s.eval.jebakan,fokus:s.eval.fokus_latihan}));
+  const recent=list.slice(0,10).map(s=>({tanggal:fmtDate(s.createdAt),persona:s.persona,kesulitan:s.difficulty,skor:s.eval.skor,hasil:s.eval.hasil,dimensi:s.eval.dimensi,perbaikan:s.eval.perbaikan,jebakan:s.eval.jebakan,fokus:s.eval.fokus_latihan,label:s.label,labelTepat:s.eval.label?.tepat}));
   try{
     const out=await sample.json(`Kamu sales coach untuk tim penjualan franchise bimbel. Berikut hasil penilaian ${recent.length} sesi roleplay terakhir sales bernama ${name} (terbaru di atas). Cari POLA yang berulang, bukan kejadian sekali. Tulis dalam bahasa Indonesia, spesifik dan bisa langsung dipraktikkan.
 

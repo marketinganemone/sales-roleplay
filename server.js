@@ -72,11 +72,12 @@ function validMessages(m) {
     m.at(-1).role === "user" && JSON.stringify(m).length <= 150_000;
 }
 
-function claudeParams(messages, grade) {
+// effort low untuk chat roleplay dan bikin lead acak (cepat), high untuk penilaian (teliti)
+function claudeParams(messages, effort) {
   return {
     model: MODEL,
-    max_tokens: grade ? 16000 : 4000,
-    output_config: { effort: grade ? "high" : "low" }, // chat roleplay cepat, penilaian lebih teliti
+    max_tokens: effort === "high" ? 16000 : 4000,
+    output_config: { effort },
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default", // kalau model menolak, API otomatis mencoba model cadangan
     messages,
@@ -94,7 +95,7 @@ function claudeError(res, err) {
 
 // Chat: teks dialirkan per potongan supaya balasan lead muncul seperti sedang diketik.
 async function streamChat(res, messages) {
-  const stream = client.beta.messages.stream(claudeParams(messages, false));
+  const stream = client.beta.messages.stream(claudeParams(messages, "low"));
   for await (const event of stream) {
     if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
       if (!res.headersSent) res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" });
@@ -107,8 +108,8 @@ async function streamChat(res, messages) {
   res.end();
 }
 
-async function complete(res, messages) {
-  const r = await client.beta.messages.create(claudeParams(messages, true));
+async function complete(res, messages, effort) {
+  const r = await client.beta.messages.create(claudeParams(messages, effort));
   if (r.stop_reason === "refusal") return sendJson(res, 502, { code: "refusal", error: "Model menolak membalas" });
   sendJson(res, 200, { text: r.content.filter((b) => b.type === "text").map((b) => b.text).join("") });
 }
@@ -179,7 +180,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/api/claude") {
       const { messages, mode } = await readBody(req);
       if (!validMessages(messages)) return sendJson(res, 400, { code: "invalid", error: "Pesan tidak valid" });
-      try { return mode === "grade" ? await complete(res, messages) : await streamChat(res, messages); }
+      try {
+        if (mode === "grade") return await complete(res, messages, "high");
+        if (mode === "quick") return await complete(res, messages, "low");
+        return await streamChat(res, messages);
+      }
       catch (err) { return claudeError(res, err); }
     }
 
