@@ -90,6 +90,10 @@ npm start                 # http://127.0.0.1:3100
 
 Tanpa `TEAM_USER`, halaman terbuka tanpa login. Tanpa `SHEETS_URL`, latihan tetap jalan, tapi hasilnya tidak tersimpan.
 
+## Laporan mingguan
+
+Tombol **Laporan mingguan** (khusus SPV) merangkum latihan Senin–Minggu (WIB) dibanding minggu sebelumnya: jumlah sesi, sales aktif, rata-rata tim, sales paling progres, yang perlu perhatian, yang belum latihan (akun aktif atau yang latihan minggu lalu), aspek terlemah tim, jebakan dan kendala yang paling sering gagal, dan tabel per sales. Angka dihitung langsung dari sesi (koreksi SPV ikut terhitung) lewat `GET /api/weekly?offset=-N`; tombol **Salin ringkasan untuk WhatsApp** menyalin versi teks untuk grup tim.
+
 ## Koreksi penilaian oleh SPV
 
 Di Report Tim, buka detail sesi lalu pakai form **Koreksi penilaian**: skor 7 aspek (1–5), label yang benar, dan catatan. Koreksi disimpan di `data/corrections.json` (Sheets tidak diubah) dan langsung dipakai di report, rata-rata per sales, dan profil latihan adaptif; skor awal AI tetap ditampilkan. Lima koreksi terbaru (tanpa nama sales) masuk ke prompt penilaian sebagai standar kalibrasi coach.

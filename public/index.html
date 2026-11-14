@@ -64,6 +64,9 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .left-foot{display:flex;flex-direction:column;gap:8px}
 .spv .me-card,.spv #aiLeadBtn{display:none!important}
 .acc-wrap{display:flex;flex-direction:column;gap:14px;max-width:860px;margin:0 auto}
+.wk-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.wk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.wk-tile{gap:4px}
 .corr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .corr-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}
 .corr-note{background:var(--accent-soft);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:13.5px}
@@ -198,7 +201,7 @@ body{margin:0}
     <div class="label"><span>Leads masuk</span><span id="leadCount"></span></div>
     <button class="btn ai-btn" id="aiLeadBtn" hidden>＋ Lead acak (AI)</button>
     <div class="leads" id="leads"></div>
-    <div class="left-foot"><button class="btn" id="liveBtn" hidden>Monitor live</button><button class="btn" id="akunBtn" hidden>Kelola akun</button><button class="btn" id="reportBtn" hidden>Lihat report tim</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
+    <div class="left-foot"><button class="btn" id="liveBtn" hidden>Monitor live</button><button class="btn" id="akunBtn" hidden>Kelola akun</button><button class="btn" id="reportBtn" hidden>Lihat report tim</button><button class="btn" id="weekBtn" hidden>Laporan mingguan</button><div class="who-am-i"><span id="roleLabel"></span><button class="link-btn" id="logoutBtn">Keluar</button></div></div>
   </aside>
 
   <!-- TENGAH: chat -->
@@ -363,6 +366,62 @@ async function releaseLead(p){
   await loadClaims(); render();
 }
 
+
+// ===== Laporan mingguan (SPV) =====
+let WEEK=null, weekOffset=0, weekErr=null;
+async function loadWeekly(){
+  WEEK=null; weekErr=null; if(view==="mingguan") renderWeekly();
+  try{ WEEK=await api(`/api/weekly?offset=${weekOffset}`); }catch(e){ weekErr=e.message||"Laporan gagal dimuat."; }
+  if(view==="mingguan") renderWeekly();
+}
+const tgl=ms=>new Date(ms).toLocaleDateString("id-ID",{day:"numeric",month:"short",timeZone:"Asia/Jakarta"});
+const sign=n=>`${n>=0?"+":""}${n}`;
+function weeklyText(w){
+  const L=[`*Laporan latihan sales ${tgl(w.mulai)} – ${tgl(w.selesai-1)}*`,
+    `Sesi: ${w.totalSesi} (minggu lalu ${w.totalSesiLalu}) · Sales aktif: ${w.salesAktif}`,
+    `Rata-rata tim: ${w.rataTim??"-"}${w.rataTim!=null&&w.rataTimLalu!=null?` (minggu lalu ${w.rataTimLalu}, ${sign(w.rataTim-w.rataTimLalu)})`:""}`];
+  if(w.palingProgres) L.push(`Paling progres: ${w.palingProgres.nama} (${sign(w.palingProgres.delta)})`);
+  if(w.perluPerhatian&&w.salesAktif>1) L.push(`Perlu perhatian: ${w.perluPerhatian.nama} (${w.perluPerhatian.rata})`);
+  if(w.belumLatihan.length) L.push(`Belum latihan: ${w.belumLatihan.join(", ")}`);
+  if(w.aspekTerlemahTim.length) L.push(`Aspek terlemah tim: ${w.aspekTerlemahTim.map(a=>a.label).join(", ")}`);
+  if(w.jebakanSeringGagal.length) L.push("Jebakan sering gagal:",...w.jebakanSeringGagal.map(j=>`- ${j.nama} (${j.jumlah}x)`));
+  if(w.kendalaSeringLemah.length) L.push("Kendala sering lemah:",...w.kendalaSeringLemah.map(k=>`- ${k.nama} (${k.jumlah}x)`));
+  if(w.perSales.length) L.push("","Per sales:",...w.perSales.map((p,i)=>`${i+1}. ${p.nama}: ${p.rata} (${p.sesi} sesi${p.delta!=null?`, ${sign(p.delta)}`:""}) · latih ${p.terlemah}`));
+  return L.join("\n");
+}
+function renderWeekly(){
+  $("chatTitle").textContent="Laporan mingguan"; $("chatSub").textContent="Ringkasan latihan tim Senin–Minggu (WIB), dibanding minggu sebelumnya.";
+  $("composerWrap").hidden=true; $("typingRow").hidden=true; $("center").querySelector(".chat-actions").hidden=true;
+  const th=$("thread"), w=WEEK;
+  const nav=el("div",{className:"wk-nav"},
+    el("button",{className:"btn",textContent:"‹ Minggu sebelumnya",disabled:weekOffset<=-52,onclick:()=>{ weekOffset--; loadWeekly(); }}),
+    el("b",{textContent:w?`${tgl(w.mulai)} – ${tgl(w.selesai-1)}${weekOffset===0?" (minggu ini)":""}`:""}),
+    el("button",{className:"btn",textContent:"Minggu berikutnya ›",disabled:weekOffset>=0,onclick:()=>{ weekOffset++; loadWeekly(); }}));
+  if(weekErr) return th.replaceChildren(el("div",{className:"acc-wrap"},nav,el("div",{className:"acc-err",role:"alert",textContent:weekErr})));
+  if(!w) return th.replaceChildren(el("div",{className:"acc-wrap"},nav,el("p",{className:"muted",textContent:"Memuat laporan…"})));
+  const tile=(label,val,sub)=>el("div",{className:"card wk-tile"},el("div",{className:"sub",textContent:label}),el("div",{className:"score",textContent:val??"-"}),sub?el("div",{className:"sub",textContent:sub}):null);
+  const list=(title,items)=>items.length?el("div",{},el("b",{textContent:title}),el("ul",{className:"plain"},items.map(t=>el("li",{textContent:t})))):null;
+  const copy=el("button",{className:"btn primary",textContent:"Salin ringkasan untuk WhatsApp",onclick:async e=>{ try{ await navigator.clipboard.writeText(weeklyText(w)); e.target.textContent="Tersalin"; }catch{ e.target.textContent="Gagal menyalin"; } }});
+  const highlights=[w.palingProgres&&`Paling progres: ${w.palingProgres.nama} (${sign(w.palingProgres.delta)} dari minggu lalu)`,
+    w.perluPerhatian&&w.salesAktif>1&&`Perlu perhatian: ${w.perluPerhatian.nama} (rata-rata ${w.perluPerhatian.rata}, terlemah di ${w.perluPerhatian.terlemah})`,
+    w.belumLatihan.length&&`Belum latihan minggu ini: ${w.belumLatihan.join(", ")}`].filter(Boolean);
+  const rows=w.perSales.map(p=>el("tr",{},el("td",{},el("b",{textContent:p.nama})),el("td",{textContent:p.sesi}),
+    el("td",{},el("span",{className:"pill "+tone(p.rata),textContent:p.rata})),
+    el("td",{className:"muted",textContent:p.delta==null?"baru":sign(p.delta)}),
+    el("td",{textContent:p.terlemah}),el("td",{className:"muted",textContent:p.labelTepat==null?"-":p.labelTepat+"%"})));
+  th.replaceChildren(el("div",{className:"acc-wrap"},nav,
+    el("div",{className:"wk-tiles"},tile("Sesi",w.totalSesi,`minggu lalu ${w.totalSesiLalu}`),tile("Sales aktif",w.salesAktif),
+      tile("Rata-rata tim",w.rataTim,w.rataTimLalu==null?null:`minggu lalu ${w.rataTimLalu}`)),
+    !w.totalSesi?el("div",{className:"card muted",textContent:"Belum ada sesi yang dinilai di minggu ini."}):null,
+    highlights.length?el("div",{className:"card"},list("Sorotan",highlights)):null,
+    w.totalSesi?el("div",{className:"card"},el("h3",{textContent:"Kelemahan tim"}),
+      list("Aspek terlemah",w.aspekTerlemahTim.map(a=>`${a.label} (rata-rata ${a.rata}/5)`)),
+      list("Jebakan yang paling sering gagal",w.jebakanSeringGagal.map(j=>`${j.nama} (${j.jumlah}x)`)),
+      list("Kendala yang paling sering tidak tergali/tertangani",w.kendalaSeringLemah.map(k=>`${k.nama} (${k.jumlah}x)`))):null,
+    rows.length?el("div",{className:"card"},el("h3",{textContent:"Per sales"}),el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},
+      el("thead",{},el("tr",{},...["Nama","Sesi","Rata-rata","vs minggu lalu","Paling perlu dilatih","Label tepat"].map(t=>el("th",{textContent:t})))),el("tbody",{},rows)))):null,
+    el("div",{},copy)));
+}
 
 // ===== Kelola akun sales (SPV) =====
 let ACCOUNTS_LIST=null, accountMsg=null;
@@ -542,7 +601,7 @@ function liveCard(x){
 }
 // Tombol report tim hanya muncul untuk akun SPV (server juga menolak akun sales)
 let isSpv=false;
-api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=$("liveBtn").hidden=$("akunBtn").hidden=!isSpv;
+api("/api/me").then(j=>{ isSpv=j.role==="spv"; $("reportBtn").hidden=$("liveBtn").hidden=$("akunBtn").hidden=$("weekBtn").hidden=!isSpv;
   // Akun pribadi: nama dikunci sesuai akun (server juga memakai nama ini)
   if(j.personal){ $("salesName").value=j.name; $("salesName").readOnly=true; document.querySelector('.me-card label').textContent="Akun kamu"; store.set("salesName",j.name); syncMe(); render(); } $("roleLabel").textContent=isSpv?"Masuk sebagai SPV":"Masuk sebagai tim sales"; if(isSpv){ document.body.classList.add("spv"); view="live"; render(); } }).catch(()=>{});
 $("logoutBtn").onclick=async()=>{ try{ await fetch("/api/logout",{method:"POST"}); }catch{} location.href="/login"; };
@@ -631,7 +690,7 @@ function renderChat(){
 function setComposer(on){ $("input").disabled=!on; $("sendBtn").disabled=!on; $("input").placeholder=on?"Tulis balasan sebagai sales…":"Tulis pesan…"; }
 
 function render(){
-  $("app").classList.toggle("report-mode",view==="report"||view==="live"||view==="akun");
+  $("app").classList.toggle("report-mode",view==="report"||view==="live"||view==="akun"||view==="mingguan");
   $("reportBtn").textContent=!isSpv&&view==="report"?"Kembali ke chat":"Lihat report tim";
   $("liveBtn").textContent=!isSpv&&view==="live"?"Kembali ke chat":"Monitor live";
   syncStream();
@@ -640,6 +699,7 @@ function render(){
   if(view==="live"){ renderLive(); return; }
   if(view==="watch"){ renderWatch(); return; }
   if(view==="akun"){ renderAccounts(); return; }
+  if(view==="mingguan"){ renderWeekly(); return; }
   $("composerWrap").hidden=false; $("center").querySelector(".chat-actions").hidden=false;
   renderChat(); renderProfile();
 }
@@ -787,6 +847,7 @@ $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.
 $("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; askLabel(c); };
 $("aiLeadBtn").onclick=generateLead;
 $("resetBtn").onclick=()=>{ if(busyId) return; delete chats[activeId]; render(); };
+$("weekBtn").onclick=()=>{ if(!isSpv) return; view="mingguan"; document.body.classList.remove("show-left"); loadWeekly(); render(); };
 $("akunBtn").onclick=()=>{ if(!isSpv) return; view="akun"; accountMsg=null; document.body.classList.remove("show-left"); loadAccounts(); render(); };
 $("liveBtn").onclick=()=>{ if(!isSpv) return; view="live"; document.body.classList.remove("show-left"); render(); };
 $("reportBtn").onclick=()=>{ if(!isSpv) return; view=view==="report"&&!isSpv?"chat":"report"; document.body.classList.remove("show-left"); if(view==="report") loadData(); render(); };

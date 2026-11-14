@@ -10,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { fetchKnowledge } from "./knowledge.js";
 import { weaknessProfile } from "./weakness.js";
 import { AccountStore } from "./accounts.js";
+import { weeklyReport, keyOf } from "./weekly.js";
 import { totalScore, sessionKey, validCorrection, withCorrections, calibrationList } from "./corrections.js";
 
 const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SESSION_SECRET, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
@@ -176,7 +177,6 @@ async function sheets(action, data) {
 
 // ===== Klaim lead dan monitor live =====
 // shortcut: klaim lead dan sesi live hanya di memori, jadi hilang saat server restart/deploy; pindah ke file atau Sheets kalau perlu permanen
-const keyOf = (n) => String(n).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sales";
 const claims = new Map(); // personaId -> { name, key, at }
 const live = new Map();   // id sesi -> data sesi dari browser sales
 const watchers = new Set(); // koneksi SSE SPV yang sedang membuka monitor
@@ -264,7 +264,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role, name: who.name, personal: who.personal });
     // Report tim dan ringkasan coaching hanya untuk SPV
-    if ((pathname === "/api/data" || pathname === "/api/coaching" || (pathname.startsWith("/api/live") && req.method === "GET") || pathname === "/api/accounts" || pathname === "/api/corrections") && role !== "spv")
+    if ((pathname === "/api/data" || pathname === "/api/coaching" || pathname === "/api/weekly" || (pathname.startsWith("/api/live") && req.method === "GET") || pathname === "/api/accounts" || pathname === "/api/corrections") && role !== "spv")
       return sendJson(res, 403, { code: "forbidden", error: "Report tim hanya untuk SPV" });
 
     if (req.method === "GET" && pathname === "/api/claims")
@@ -346,6 +346,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/api/data") {
       const { sessions, coaching } = await reportData();
       return sendJson(res, 200, { sessions: withCorrections(sessions, corrections), coaching });
+    }
+    if (req.method === "GET" && pathname === "/api/weekly") {
+      const offset = Math.max(-52, Math.min(0, parseInt(new URL(req.url, "http://x").searchParams.get("offset"), 10) || 0));
+      return sendJson(res, 200, weeklyReport(withCorrections((await reportData()).sessions, corrections), store.list(), Date.now(), offset));
     }
     if (req.method === "POST" && pathname === "/api/corrections") {
       const c = validCorrection(await readBody(req, 20_000));
