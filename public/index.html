@@ -163,6 +163,12 @@ svg{flex:none}
 .p-hero .avatar{width:84px;height:84px;font-size:26px;margin-bottom:4px}
 .status{font:600 11.5px var(--f-body);padding:3px 10px;border-radius:999px;background:var(--good-soft);color:var(--good)}
 .status.hot{background:var(--hot-soft);color:var(--hot)}
+.p-actions{display:flex;justify-content:center;gap:8px;margin-top:6px}
+.call-btn{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--app);color:var(--accent);display:grid;place-items:center;cursor:help}
+.call-btn:hover,.call-btn:focus-visible{background:var(--accent-soft);border-color:var(--accent-pill)}
+.call-btn .tip{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;font:500 12px var(--f-body);padding:6px 10px;border-radius:8px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s;z-index:5}
+.call-btn .tip::after{content:"";position:absolute;bottom:100%;left:50%;transform:translateX(-50%);border:5px solid transparent;border-bottom-color:var(--ink)}
+.call-btn:hover .tip,.call-btn:focus-visible .tip,.call-btn.show .tip{opacity:1}
 .ai-box{margin:0 16px 14px;background:var(--accent-soft);border:1px solid var(--accent-pill);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
 .ai-box .ai-head{display:flex;gap:6px;align-items:center;font:600 12.5px var(--f-body);color:var(--accent)}
 .ai-box p{margin:0;font-size:12.5px;color:#3D4556}
@@ -747,7 +753,11 @@ function renderProfile(){
   const icon=d=>{ const x=document.createElementNS("http://www.w3.org/2000/svg","svg"); x.setAttribute("viewBox","0 0 24 24"); x.setAttribute("width","14"); x.setAttribute("height","14"); x.setAttribute("fill","none"); x.setAttribute("stroke","currentColor"); x.setAttribute("stroke-width","2"); x.setAttribute("stroke-linecap","round"); x.setAttribute("stroke-linejoin","round"); x.innerHTML=`<path d="${d}"/>`; return x; };
   box.replaceChildren(
     el("div",{className:"col-head"},el("h2",{textContent:"Profil lead"}),el("button",{className:"icon-btn only-mid",ariaLabel:"Tutup",textContent:"✕",onclick:()=>document.body.classList.remove("show-profile")})),
-    el("div",{className:"p-hero"},av(p,84),el("h2",{textContent:p.panggilan}),el("span",{className:"status "+status[1],textContent:status[0]})),
+    el("div",{className:"p-hero"},av(p,84),el("h2",{textContent:p.panggilan}),el("span",{className:"status "+status[1],textContent:status[0]}),
+      // Telepon lead: belum tersedia, tombol hanya menampilkan info (di HP muncul saat diketuk)
+      el("div",{className:"p-actions"},(()=>{ const b=el("button",{className:"call-btn",type:"button",ariaLabel:"Telepon lead (masih dalam pengembangan)",ariaDisabled:"true",onclick:()=>{ b.classList.add("show"); setTimeout(()=>b.classList.remove("show"),1800); }},
+        icon("M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"),
+        el("span",{className:"tip",role:"tooltip",textContent:"Masih dalam pengembangan"})); return b; })())),
     // profil singkat saja; kendala tersembunyi dan pemicu tetap dipakai bot di brief roleplay
     el("div",{className:"ai-box"},el("div",{className:"ai-head"},icon("M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"),"Profil singkat"),el("p",{textContent:p.latar})),
     el("div",{className:"facts"},
