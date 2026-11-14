@@ -36,6 +36,9 @@ import { voiceProfile, pickVoice } from "./phone.js";
 test("karakter suara dari profil lead", () => {
   assert.deepEqual(voiceProfile({ panggilan: "Pak Hendra", latar: "Pemilik les kecil", gaya: "to the point, sibuk" }), { gender: "m", age: "middle_aged", speed: 1.08 });
   assert.deepEqual(voiceProfile({ panggilan: "Rina", latar: "24 tahun, baru lulus", gaya: "ragu-ragu" }), { gender: "f", age: "young", speed: 0.94 });
+  assert.equal(voiceProfile({ panggilan: "Mbak Tika", gaya: "Pasif, jawab singkat." }).speed, 1, "singkat bukan berarti cepat");
+  assert.equal(voiceProfile({ panggilan: "Kak Arta", latar: "Modal jelas, istri akan mengelola" }).gender, "m");
+  assert.equal(voiceProfile({ panggilan: "Sari", latar: "Ibu rumah tangga, keputusan di suami" }).gender, "f");
   assert.equal(voiceProfile({ panggilan: "Dika", latar: "Baru lulus, berharap lowongan" }).gender, "m");
   assert.equal(voiceProfile({ panggilan: "Bu Maya", latar: "Pensiunan guru 58 tahun" }).age, "old");
   assert.equal(voiceProfile({ panggilan: "Sinta", kelamin: "L" }).gender, "m", "kolom kelamin menang");

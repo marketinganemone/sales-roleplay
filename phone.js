@@ -14,14 +14,15 @@ const MALE_NAMES = /^(dika|budi|andi|rizky|agus|dimas|fajar|joko|wayan|dedy|dedi
 export function voiceProfile(p) {
   const pang = String(p.panggilan || ""), latar = String(p.latar || ""), gaya = String(p.gaya || ""), kel = String(p.kelamin || "");
   const gender = /^l/i.test(kel) ? "m" : /^p/i.test(kel) ? "f"
-    : /^(pak|bapak|mas|om|bang|koh|kang|aa)\b/i.test(pang) ? "m" : /^(bu|ibu|mbak|kak|teh|cik|tante|neng)\b/i.test(pang) ? "f"
-    : /\b(pria|laki-laki|bapak|suami)\b/i.test(latar) && !/\b(ibu|wanita|perempuan|istri)\b/i.test(latar) ? "m"
+    : /^(pak|bapak|mas|om|bang|koh|kang|aa)\b/i.test(pang) ? "m" : /^(bu|ibu|mbak|teh|cik|tante|neng)\b/i.test(pang) ? "f"
+    // "istri akan mengelola" berarti lead laki-laki; "keputusan di suami" berarti lead perempuan
+    : /\b(pria|laki-laki|bapak|istri)\b/i.test(latar) && !/\b(ibu|wanita|perempuan|suami)\b/i.test(latar) ? "m"
     : MALE_NAMES.test(pang) ? "m" : "f";
   const umur = Number(latar.match(/(\d{2})\s*(?:tahun|th)\b/i)?.[1]);
   const age = umur ? (umur < 30 ? "young" : umur >= 55 ? "old" : "middle_aged")
     : /pensiun|kakek|nenek|lansia/i.test(latar) ? "old"
     : /baru lulus|mahasiswa|fresh ?grad|lulusan baru|anak muda/i.test(latar) || /^(mas|mbak|kak|dek|neng)\b/i.test(pang) ? "young" : "middle_aged";
-  const speed = /cepat|sibuk|tidak sabar|gak sabar|to the point|buru|singkat/i.test(gaya) ? 1.08 : /pelan|hati-hati|ragu|teliti|santai|lambat/i.test(gaya) ? 0.94 : 1;
+  const speed = /cepat|sibuk|tidak sabar|gak sabar|to the point|buru|efisien|basa-basi/i.test(gaya) ? 1.08 : /pelan|hati-hati|ragu|teliti|santai|lambat/i.test(gaya) ? 0.94 : 1;
   return { gender, age, speed };
 }
 const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
