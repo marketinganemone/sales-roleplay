@@ -501,7 +501,7 @@ function renderWeekly(){
   const rows=w.perSales.map(p=>el("tr",{},el("td",{},el("b",{textContent:p.nama})),el("td",{textContent:p.sesi}),
     el("td",{},el("span",{className:"pill "+tone(p.rata),textContent:p.rata})),
     el("td",{className:"muted",textContent:p.delta==null?"baru":sign(p.delta)}),
-    el("td",{className:p.telepon==null?"muted":"",textContent:p.telepon??"-"}),
+    PHONE_USE?.enabled?el("td",{className:p.telepon==null?"muted":"",textContent:p.telepon??"-"}):null,
     el("td",{textContent:p.terlemah}),el("td",{className:"muted",textContent:p.labelTepat==null?"-":p.labelTepat+"%"})));
   th.replaceChildren(el("div",{className:"acc-wrap"},nav,
     el("div",{className:"wk-tiles"},tile("Sesi",w.totalSesi,`minggu lalu ${w.totalSesiLalu}`),tile("Sales aktif",w.salesAktif),
@@ -513,7 +513,7 @@ function renderWeekly(){
       list("Jebakan yang paling sering gagal",w.jebakanSeringGagal.map(j=>`${j.nama} (${j.jumlah}x)`)),
       list("Kendala yang paling sering tidak tergali/tertangani",w.kendalaSeringLemah.map(k=>`${k.nama} (${k.jumlah}x)`))):null,
     rows.length?el("div",{className:"card"},el("h3",{textContent:"Per sales"}),el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},
-      el("thead",{},el("tr",{},...["Nama","Sesi","Rata-rata","vs minggu lalu","Tes telepon","Paling perlu dilatih","Label tepat"].map(t=>el("th",{textContent:t})))),el("tbody",{},rows)))):null,
+      el("thead",{},el("tr",{},...["Nama","Sesi","Rata-rata","vs minggu lalu",...(PHONE_USE?.enabled?["Tes telepon"]:[]),"Paling perlu dilatih","Label tepat"].map(t=>el("th",{textContent:t})))),el("tbody",{},rows)))):null,
     weekOffset===0&&PHONE_USE?.enabled?el("div",{className:"card"},el("h3",{textContent:"Jatah tes telepon minggu ini"}),
       !PHONE_USE.usage.length?el("p",{className:"muted",textContent:"Belum ada sales yang tes telepon minggu ini. Jatahnya 1x per sales per minggu."})
       :el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},el("tbody",{},PHONE_USE.usage.map(u=>el("tr",{},
