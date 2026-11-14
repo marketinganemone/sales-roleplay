@@ -2,6 +2,7 @@
 // dan menyimpan/membaca report di Google Sheets (lewat Apps Script web app).
 import http from "node:http";
 import { readFile } from "node:fs/promises";
+import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { timingSafeEqual, createHmac, randomBytes } from "node:crypto";
@@ -9,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { fetchKnowledge } from "./knowledge.js";
 import { weaknessProfile } from "./weakness.js";
 import { AccountStore } from "./accounts.js";
+import { totalScore, sessionKey, validCorrection, withCorrections, calibrationList } from "./corrections.js";
 
 const { PORT = "3000", TEAM_USER, TEAM_PASS, SPV_USER, SPV_PASS, SESSION_SECRET, SHEETS_URL, SHEETS_SECRET, KNOWLEDGE_SHEET_ID } = process.env;
 const MODEL = "claude-opus-5-5";
@@ -19,7 +21,18 @@ const LOGIN = await readFile(new URL("./public/login.html", import.meta.url));
 // Login lewat halaman /login. Sesi disimpan di cookie bertanda tangan HMAC (tanpa database).
 // Ada dua jenis akun: akun dari .env (SPV dan akun tim bersama) dan akun pribadi tiap sales yang dibuat SPV.
 const ENV_ACCOUNTS = [[TEAM_USER, TEAM_PASS, "sales"], [SPV_USER, SPV_PASS, "spv"]].filter(([u, p]) => u && p);
-const store = new AccountStore(join(process.env.DATA_DIR || fileURLToPath(new URL("./data/", import.meta.url)), "accounts.json"), [TEAM_USER, SPV_USER]);
+const DATA_DIR = process.env.DATA_DIR || fileURLToPath(new URL("./data/", import.meta.url));
+const store = new AccountStore(join(DATA_DIR, "accounts.json"), [TEAM_USER, SPV_USER]);
+
+// Koreksi SPV atas penilaian AI, disimpan di file (Sheets tidak diubah); key = salesKey-createdAt
+const CORR_FILE = join(DATA_DIR, "corrections.json");
+let corrections = {};
+try { corrections = JSON.parse(readFileSync(CORR_FILE, "utf8")); } catch { /* belum ada koreksi */ }
+function saveCorrections() {
+  mkdirSync(DATA_DIR, { recursive: true });
+  writeFileSync(CORR_FILE + ".tmp", JSON.stringify(corrections));
+  renameSync(CORR_FILE + ".tmp", CORR_FILE); // rename supaya file tidak rusak kalau server mati saat menulis
+}
 // shortcut: tanpa SESSION_SECRET kunci dibuat acak saat start, jadi semua orang harus login ulang tiap restart; setel SESSION_SECRET di .env
 // Kunci ikut memuat password akun .env, jadi menggantinya mengeluarkan semua sesi lama. Akun pribadi memakai "ver" per akun.
 const SIGN_KEY = `${SESSION_SECRET || randomBytes(32).toString("hex")}|${TEAM_PASS}|${SPV_PASS}`;
@@ -172,12 +185,6 @@ function broadcast() {
   const data = `data: ${JSON.stringify(liveList())}\n\n`;
   for (const r of watchers) r.write(data);
 }
-const DIMS = ["rapport", "discovery", "objection", "jebakan", "product", "closing", "komunikasi"];
-// Sama dengan totalScore di halaman: rata-rata 7 dimensi (1–5) jadi 0–100
-function totalScore(d) {
-  const v = DIMS.map((k) => Math.min(5, Math.max(1, Number(d?.[k]) || 1)));
-  return Math.round((v.reduce((a, b) => a + b, 0) / v.length - 1) / 4 * 100);
-}
 const salesTurns = (x) => x.transcript.filter((m) => m.role === "sales").length;
 
 function validLive(b) {
@@ -257,7 +264,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role, name: who.name, personal: who.personal });
     // Report tim dan ringkasan coaching hanya untuk SPV
-    if ((pathname === "/api/data" || pathname === "/api/coaching" || (pathname.startsWith("/api/live") && req.method === "GET") || pathname === "/api/accounts") && role !== "spv")
+    if ((pathname === "/api/data" || pathname === "/api/coaching" || (pathname.startsWith("/api/live") && req.method === "GET") || pathname === "/api/accounts" || pathname === "/api/corrections") && role !== "spv")
       return sendJson(res, 403, { code: "forbidden", error: "Report tim hanya untuk SPV" });
 
     if (req.method === "GET" && pathname === "/api/claims")
@@ -317,7 +324,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/api/weakness") {
       const name = nameFor(who, new URL(req.url, "http://x").searchParams.get("name") || "");
       if (!name.trim() || name.length > 40) return sendJson(res, 400, { code: "invalid", error: "Nama tidak valid" });
-      try { return sendJson(res, 200, { profile: weaknessProfile((await reportData()).sessions, keyOf(name)) }); }
+      try { return sendJson(res, 200, { profile: weaknessProfile(withCorrections((await reportData()).sessions, corrections), keyOf(name)) }); }
       catch (err) { console.error("Profil kelemahan gagal:", err.message); return sendJson(res, 200, { profile: null }); }
     }
     if (req.method === "GET" && pathname === "/api/accounts") return sendJson(res, 200, store.list());
@@ -338,8 +345,20 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && pathname === "/api/data") {
       const { sessions, coaching } = await reportData();
-      return sendJson(res, 200, { sessions, coaching });
+      return sendJson(res, 200, { sessions: withCorrections(sessions, corrections), coaching });
     }
+    if (req.method === "POST" && pathname === "/api/corrections") {
+      const c = validCorrection(await readBody(req, 20_000));
+      if (!c) return sendJson(res, 400, { code: "invalid", error: "Skor tiap aspek harus 1–5" });
+      // Nilai asli AI diambil dari data di server, bukan dari browser
+      const s = (await reportData()).sessions.find((x) => sessionKey(x) === c.sessionKey);
+      if (!s) return sendJson(res, 404, { code: "not_found", error: "Sesi tidak ditemukan" });
+      corrections[c.sessionKey] = { ...c, persona: s.persona, ai: { dimensi: s.eval?.dimensi, label: s.eval?.label }, by: who.username, at: Date.now() };
+      saveCorrections();
+      return sendJson(res, 200, { ok: true });
+    }
+    // Contoh koreksi SPV terbaru (tanpa nama sales) supaya coach menilai dengan standar yang sama
+    if (req.method === "GET" && pathname === "/api/calibration") return sendJson(res, 200, calibrationList(corrections));
     if (req.method === "POST" && pathname === "/api/sessions") {
       const rec = await readBody(req);
       if (who.personal) Object.assign(rec, { salesName: who.name, salesKey: keyOf(who.name), username: who.username });

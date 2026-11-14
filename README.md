@@ -90,6 +90,10 @@ npm start                 # http://127.0.0.1:3100
 
 Tanpa `TEAM_USER`, halaman terbuka tanpa login. Tanpa `SHEETS_URL`, latihan tetap jalan, tapi hasilnya tidak tersimpan.
 
+## Koreksi penilaian oleh SPV
+
+Di Report Tim, buka detail sesi lalu pakai form **Koreksi penilaian**: skor 7 aspek (1–5), label yang benar, dan catatan. Koreksi disimpan di `data/corrections.json` (Sheets tidak diubah) dan langsung dipakai di report, rata-rata per sales, dan profil latihan adaptif; skor awal AI tetap ditampilkan. Lima koreksi terbaru (tanpa nama sales) masuk ke prompt penilaian sebagai standar kalibrasi coach.
+
 ## Latihan follow-up
 
 Setiap lead punya tombol **Latihan follow-up**: lead sudah dikirimi penjelasan dan proposal lalu menghilang. Lead menjawab `[DIAM]` (ditampilkan "Dibaca, tidak dibalas") untuk follow-up yang generik, templat, panjang, atau mendesak, dan baru membalas kalau pesannya personal, membawa angle baru, atau berisi pertanyaan yang mudah dijawab. Setelah 4 follow-up berturut-turut tidak dibalas, sesi selesai dengan saran pindah ke telepon atau tandai Cold. Coach menilai variasi angle, personalisasi, panjang pesan, dan kapan sales menyarankan telepon, memakai panduan K11 dan kasus KL-19, KL-31 s.d. KL-35.

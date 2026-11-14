@@ -64,6 +64,9 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .left-foot{display:flex;flex-direction:column;gap:8px}
 .spv .me-card,.spv #aiLeadBtn{display:none!important}
 .acc-wrap{display:flex;flex-direction:column;gap:14px;max-width:860px;margin:0 auto}
+.corr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.corr-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}
+.corr-note{background:var(--accent-soft);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:13.5px}
 .acc-row{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
 .acc-row label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px}
 .acc-input{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:9px;padding:9px 11px;width:100%}
@@ -400,6 +403,39 @@ function renderAccounts(){
     :el("div",{className:"card"},el("h3",{textContent:`Akun sales (${rows.length})`}),el("div",{className:"acc-scroll"},el("table",{className:"acc-table"},
       el("thead",{},el("tr",{},...["Nama","Username","Status",""].map(t=>el("th",{textContent:t})))),el("tbody",{},rows))));
   $("thread").replaceChildren(el("div",{className:"acc-wrap"},form,msg,table));
+}
+
+
+// ===== Koreksi penilaian oleh SPV =====
+let CAL=[];
+// Contoh koreksi SPV terbaru, dipakai coach sebagai standar penilaian
+const loadCalibration=()=>api("/api/calibration").then(x=>{ CAL=Array.isArray(x)?x:[]; }).catch(()=>{});
+loadCalibration();
+const calibrationText=()=>CAL.length?`KALIBRASI DARI SPV (koreksi SPV atas penilaian AI sebelumnya; pakai sebagai standar penilaian):
+${CAL.map(k=>`- Lead ${k.persona}: ${[...k.perubahan.map(p=>`${p.aspek} AI ${p.ai} → SPV ${p.spv}`),...(k.label?[`label AI ${k.label.ai||"-"} → SPV ${k.label.spv}`]:[])].join("; ")||"skor tidak diubah"}${k.catatan?`. Alasan SPV: ${k.catatan}`:""}`).join("\n")}
+
+`:"";
+function correctionForm(s){
+  const ev=s.eval||{}, sel={};
+  const grid=el("div",{className:"corr-grid"},DIMS.map(([k,label])=>{
+    const x=el("select",{className:"acc-input",id:`corr-${k}`},[1,2,3,4,5].map(v=>el("option",{value:v,textContent:v,selected:Number(ev.dimensi?.[k])===v})));
+    sel[k]=x; return el("label",{htmlFor:x.id},label,x);
+  }));
+  const lab=el("select",{className:"acc-input",id:"corr-label"},el("option",{value:"",textContent:"Tidak diubah"}),...LABELS.map(([n])=>el("option",{value:n,textContent:n,selected:!!ev.koreksi&&ev.label?.benar===n})));
+  const note=el("textarea",{className:"acc-input",id:"corr-note",rows:2,maxLength:500,placeholder:"Alasan koreksi, mis. sales belum menggali budget sebelum menjelaskan biaya"});
+  note.value=ev.koreksi?.catatan||"";
+  const msg=el("span",{className:"sub",role:"status"});
+  const btn=el("button",{className:"btn primary",type:"submit",textContent:ev.koreksi?"Perbarui koreksi":"Simpan koreksi"});
+  const f=el("form",{className:"card corr-form"},el("h3",{textContent:"Koreksi penilaian (SPV)"}),
+    el("p",{className:"sub",style:"margin:0",textContent:"Koreksi mengganti skor sesi ini di report dan latihan adaptif, dan jadi contoh standar untuk penilaian berikutnya."}),
+    grid,el("label",{htmlFor:"corr-label"},"Label yang benar",lab),el("label",{htmlFor:"corr-note"},"Catatan SPV",note),
+    el("div",{style:"display:flex;gap:10px;align-items:center"},btn,msg));
+  f.onsubmit=async e=>{
+    e.preventDefault(); btn.disabled=true; msg.textContent="Menyimpan…";
+    try{ await api("/api/corrections",{sessionKey:s.key,dimensi:Object.fromEntries(DIMS.map(([k])=>[k,Number(sel[k].value)])),labelBenar:lab.value,catatan:note.value}); msg.textContent="Tersimpan"; loadCalibration(); await loadData(); }
+    catch(err){ msg.textContent=err.message||"Gagal menyimpan"; btn.disabled=false; }
+  };
+  return f;
 }
 
 // ===== Monitor live (SPV) =====
@@ -851,7 +887,7 @@ Definisi label tim:
 ${LABELS.map(([n,d])=>`- ${n}: ${d}`).join("\n")}
 Tentukan label yang paling tepat berdasarkan kondisi lead di akhir percakapan, lalu bandingkan dengan pilihan sales.
 
-RUBRIK (skor 1–5 per dimensi; 1 = buruk/tidak dilakukan, 3 = cukup, 5 = sangat baik):
+${calibrationText()}RUBRIK (skor 1–5 per dimensi; 1 = buruk/tidak dilakukan, 3 = cukup, 5 = sangat baik):
 - rapport: mengakui kekhawatiran lead sebelum menjawab dan membangun kepercayaan.${rub("empati")}
 - discovery: menggali akar kendala dengan pertanyaan terbuka sebelum menjelaskan/menjual.${rub("probing")}
 - objection: menjawab sesuai kategori kendala dengan fakta benar dan opsi, mengikuti strategi handling di atas.${rub("handling")}
@@ -880,6 +916,7 @@ async function grade(c){
   if(c.evaluated||busyId) return;
   busyId=c.persona.id; render();
   try{
+    await loadCalibration();
     const ev=await sample.json(evalPrompt(c),{modelTier:"complex",cache:false});
     ev.skor=totalScore(ev.dimensi); c.evaluated=true;
     const rec={salesName:c.salesName,salesKey:keyOf(c.salesName),persona:personaLabel(c),personaId:c.persona.id,difficulty:c.diff.label,mode:c.mode,label:c.label,
@@ -904,6 +941,7 @@ function evalCard(rec,withTranscript){
       el("div",{},el("div",{className:"eyebrow",textContent:`${rec.salesName} · ${rec.persona} · ${rec.difficulty} · ${fmtDate(rec.createdAt)}`}),
         el("h2",{textContent:"Hasil penilaian"})),
       el("div",{style:"text-align:right"},el("div",{className:"score",textContent:s}),el("span",{className:"pill "+hasilTone,textContent:ev.hasil||"-"}))),
+    ev.koreksi?el("div",{className:"corr-note"},el("b",{textContent:`Dikoreksi SPV · skor awal AI ${ev.ai?.skor??"-"}`}),ev.koreksi.catatan?el("div",{textContent:ev.koreksi.catatan}):null):null,
     dimBars(ev.dimensi),
     ev.label?el("div",{},el("b",{textContent:"Label lead: "}),`${rec.label||"-"} `,el("span",{className:"pill "+(ev.label.tepat?"good":"bad"),textContent:ev.label.tepat?"tepat":`seharusnya ${ev.label.benar}`}),ev.label.catatan?el("div",{className:"muted",textContent:ev.label.catatan}):null):null,
     (ev.progres||[]).length?el("div",{},el("h3",{textContent:"Progres kelemahan"}),el("ul",{className:"list",style:"margin-top:6px"},ev.progres.map(g=>el("li",{},el("span",{},g.aspek,g.catatan?el("div",{className:"muted",textContent:g.catatan}):null),el("span",{className:"pill "+({membaik:"good",sama:"warn",memburuk:"bad"}[g.status]||"warn"),textContent:g.status||"-"}))))):null,
@@ -979,8 +1017,8 @@ function salesCard(key,list){
       (c.latihan||[]).length?el("div",{},el("b",{textContent:"Latihan minggu ini"}),el("ul",{className:"plain"},c.latihan.map(x=>el("li",{textContent:x})))):null):null,
     el("div",{},btn),
     el("div",{},list.slice(0,8).map(s=>{
-      const b=el("button",{className:"sess"},el("span",{textContent:`${fmtDate(s.createdAt)} · ${s.persona} · ${s.difficulty}`}),el("span",{className:"num",textContent:s.eval.skor??totalScore(s.eval.dimensi)}));
-      b.onclick=()=>{ const open=detail.dataset.id===s.id&&!detail.hidden; detail.hidden=open; detail.dataset.id=s.id; if(!open) detail.replaceChildren(evalCard(s,true)); };
+      const b=el("button",{className:"sess"},el("span",{textContent:`${fmtDate(s.createdAt)} · ${s.persona} · ${s.difficulty}${s.eval.koreksi?" · dikoreksi":""}`}),el("span",{className:"num",textContent:s.eval.skor??totalScore(s.eval.dimensi)}));
+      b.onclick=()=>{ const open=detail.dataset.id===s.id&&!detail.hidden; detail.hidden=open; detail.dataset.id=s.id; if(!open) detail.replaceChildren(evalCard(s,true),isSpv&&s.key?correctionForm(s):null); };
       return b;
     })),
     detail
