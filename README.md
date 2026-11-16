@@ -109,6 +109,7 @@ Sales memilih kategori setelah chat, lalu coach menilai ketepatannya:
 
 - **Hot**: modal minimal 180 juta. Idealnya juga punya kemampuan mengelola dan lokasi, tapi modal di atas 180 juta saja sudah Hot. Hot hanya dinilai tepat kalau angka modal terungkap di percakapan.
 - **Warm**: sudah dijelaskan tentang Anemone dan berminat, tapi modal 180 juta belum terpenuhi atau belum diketahui.
+- **Cold**: sudah membalas, tapi tidak berminat atau menolak.
 - **No response**: tidak membalas sama sekali sejak awal masuk.
 - **Non-franchise** dan **Pencari kerja**: bukan calon mitra, dialihkan.
 

@@ -370,6 +370,7 @@ const jebakanGuide=c=>(K?.jebakan||[]).filter(j=>c.jebakan.includes(j.pertanyaan
 const LABELS=[
   ["Hot","Punya modal minimal 180 juta. Idealnya juga punya kemampuan mengelola dan punya lokasi, tapi modal di atas 180 juta saja sudah Hot."],
   ["Warm","Sudah dijelaskan tentang Anemone dan menunjukkan minat, tapi modal 180 juta belum terpenuhi atau belum diketahui."],
+  ["Cold","Sudah membalas, tapi tidak berminat atau menolak."],
   ["No response","Tidak membalas sama sekali, bahkan sejak awal masuk."],
   ["Non-franchise","Orang tua murid atau bukan calon mitra. Dialihkan ke outlet."],
   ["Pencari kerja","Mencari lowongan pengajar. Dialihkan ke kanal rekrutmen."]
@@ -1149,7 +1150,7 @@ Sales melabeli lead ini sebagai: ${c.label||"-"}
 Definisi label tim:
 ${LABELS.map(([n,d])=>`- ${n}: ${d}`).join("\n")}
 Tentukan label yang paling tepat berdasarkan kondisi lead di akhir percakapan, lalu bandingkan dengan pilihan sales.
-Aturan kategori tim: lead dengan modal minimal 180 juta adalah Hot walaupun kemampuan mengelola dan lokasi belum jelas. Hot hanya tepat kalau angka modal itu benar-benar terungkap di percakapan; kalau sales tidak pernah menanyakan atau memastikan modal, lead yang berminat masuk Warm dan catat bahwa sales belum menggali modal. Lead yang belum pernah membalas sama sekali adalah No response.
+Aturan kategori tim: lead dengan modal minimal 180 juta adalah Hot walaupun kemampuan mengelola dan lokasi belum jelas. Hot hanya tepat kalau angka modal itu benar-benar terungkap di percakapan; kalau sales tidak pernah menanyakan atau memastikan modal, lead yang berminat masuk Warm dan catat bahwa sales belum menggali modal. Lead yang sudah membalas tapi tidak berminat atau menolak adalah Cold. Lead yang belum pernah membalas sama sekali adalah No response.
 
 ${calibrationText()}RUBRIK (skor 1–5 per dimensi; 1 = buruk/tidak dilakukan, 3 = cukup, 5 = sangat baik):
 - rapport: mengakui kekhawatiran lead sebelum menjawab dan membangun kepercayaan.${rub("empati")}
