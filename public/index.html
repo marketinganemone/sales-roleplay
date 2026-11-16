@@ -366,12 +366,11 @@ FAKTA PRODUK DARI DATABASE TIM:
 ${K.fakta.map(f=>`- ${f.fakta}: ${f.nilai} [${f.terverifikasi?"Terverifikasi":"belum diverifikasi"}]`).join("\n")}
 Hanya fakta bertanda Terverifikasi yang boleh dipakai untuk menyalahkan angka yang disebut sales. Fakta lain hanya acuan arah.`:"");
 const jebakanGuide=c=>(K?.jebakan||[]).filter(j=>c.jebakan.includes(j.pertanyaan)).map(j=>`- "${j.pertanyaan}" menguji ${j.diuji}. Arah jawaban benar: ${j.arah} Jangan: ${j.hindari}`).join("\n");
-// Label status lead yang dipilih sales setelah chat; mengikuti tag next step di database tim.
+// Kategori lead tim sales (dipilih sales setelah chat, juga dipakai coach menilai ketepatan label)
 const LABELS=[
-  ["Hot","Modal dan pengelola jelas, siap tanda minat atau survey dalam waktu dekat."],
-  ["Warm","Tertarik, kendalanya bisa diatasi, sudah ada next step terjadwal (Zoom, simulasi, diskusi pasangan)."],
-  ["Nurture","Belum siap (modal, timeline, cuma cari info). Follow up berkala, jangan dikejar agresif."],
-  ["Cold","Tidak merespons lagi atau menolak dengan tegas."],
+  ["Hot","Punya modal minimal 180 juta. Idealnya juga punya kemampuan mengelola dan punya lokasi, tapi modal di atas 180 juta saja sudah Hot."],
+  ["Warm","Sudah dijelaskan tentang Anemone dan menunjukkan minat, tapi modal 180 juta belum terpenuhi atau belum diketahui."],
+  ["No response","Tidak membalas sama sekali, bahkan sejak awal masuk."],
   ["Non-franchise","Orang tua murid atau bukan calon mitra. Dialihkan ke outlet."],
   ["Pencari kerja","Mencari lowongan pengajar. Dialihkan ke kanal rekrutmen."]
 ];
@@ -881,6 +880,7 @@ ${c.mode==="telepon"?`- Sebelumnya kamu chat WhatsApp: "${p.kalimatPembuka}". Se
 - Ucapan sales berasal dari pengenalan suara, jadi abaikan salah eja kecil.`:`- Kamu sudah mengirim pesan pembuka: "${p.kalimatPembuka}". Lanjutkan dari situ.
 - Balas singkat seperti chat WhatsApp (1–3 kalimat), bahasa Indonesia sehari-hari sesuai karaktermu.`}
 - Bereaksi realistis sesuai pemicu terbuka/menutup diri di atas: makin hangat kalau sales empatik, menggali kebutuhan, jujur, dan jelas; makin dingin kalau sales maksa, janji muluk, menjelekkan kompetitor, atau menjawab asal.
+- Kalau sales menanyakan modal yang kamu siapkan, sebutkan angka atau kisaran yang konsisten dengan latar dan kendalamu (boleh malu-malu dulu, tapi jangan terus menghindar), supaya sales bisa menentukan kategori lead.
 - Kalau sales menjanjikan hal yang tidak masuk akal (garansi balik modal, angka pasti tanpa data), kejar dan minta buktinya.
 - Kalau kamu sudah memutuskan (setuju next step seperti Zoom, survei lokasi, presentasi, dialihkan ke outlet, atau menolak dengan tegas), tutup percakapan secara natural lalu tulis [END] di paling akhir.
 - Hanya tulis isi chat. Tanpa label nama, narasi, atau aksi dalam kurung.`;
@@ -1014,7 +1014,7 @@ async function leadTurn(c){
       c.items.push({role:"note",text:"Dibaca, tidak dibalas"});
       // Hitung diam berturut-turut sejak balasan lead terakhir yang benar-benar dibalas
       const streak=c.transcript.slice(c.transcript.findLastIndex(x=>x.role==="lead"&&!x.silent)+1).filter(x=>x.silent).length;
-      if(streak>=4){ c.ended=true; c.items.push({role:"note",text:"Lead tidak merespons setelah 4 kali follow-up. Saatnya coba telepon atau tandai Cold."}); }
+      if(streak>=4){ c.ended=true; c.items.push({role:"note",text:"Lead tidak merespons setelah 4 kali follow-up. Saatnya coba telepon atau tandai No response."}); }
       throw {code:"silent"};
     }
     if(!m.text) throw {code:"empty"};
@@ -1149,6 +1149,7 @@ Sales melabeli lead ini sebagai: ${c.label||"-"}
 Definisi label tim:
 ${LABELS.map(([n,d])=>`- ${n}: ${d}`).join("\n")}
 Tentukan label yang paling tepat berdasarkan kondisi lead di akhir percakapan, lalu bandingkan dengan pilihan sales.
+Aturan kategori tim: lead dengan modal minimal 180 juta adalah Hot walaupun kemampuan mengelola dan lokasi belum jelas. Hot hanya tepat kalau angka modal itu benar-benar terungkap di percakapan; kalau sales tidak pernah menanyakan atau memastikan modal, lead yang berminat masuk Warm dan catat bahwa sales belum menggali modal. Lead yang belum pernah membalas sama sekali adalah No response.
 
 ${calibrationText()}RUBRIK (skor 1–5 per dimensi; 1 = buruk/tidak dilakukan, 3 = cukup, 5 = sangat baik):
 - rapport: mengakui kekhawatiran lead sebelum menjawab dan membangun kepercayaan.${rub("empati")}
