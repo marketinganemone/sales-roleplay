@@ -323,6 +323,7 @@ body.show-left .scrim,body.show-profile .scrim{display:block;position:fixed;inse
           </div>
           <div class="chat-actions">
             <button class="btn primary" id="gradeBtn" hidden disabled>Nilai sesi</button>
+            <button class="btn" id="pdfBtn" hidden>Download PDF</button>
             <button class="btn" id="resetBtn" hidden>Ulang</button>
             <button class="icon-btn only-mid" id="openProfile" aria-label="Profil lead" hidden>ⓘ</button>
           </div>
@@ -836,7 +837,7 @@ function renderChat(){
     return;
   }
   syncPhoneBar();
-  $("gradeBtn").hidden=false; $("resetBtn").hidden=false;
+  $("gradeBtn").hidden=false; $("resetBtn").hidden=false; $("pdfBtn").hidden=!c.evalRec;
   $("gradeBtn").disabled=busyId!==null||c.evaluated||c.items.some(m=>m.role==="label")||!c.transcript.some(m=>m.role==="sales");
   setComposer(busyId===null&&!c.ended);
   th.replaceChildren(el("div",{className:"day-chip",textContent:c.mode==="followup"?"3 hari lalu":"Hari ini"}),...c.items.map(m=>msgRow(m,p,c)));
@@ -850,7 +851,7 @@ function render(){
   $("app").classList.toggle("report-mode",rep);
   document.querySelectorAll(".nav-item").forEach(b=>b.setAttribute("aria-current",String(b.dataset.view===(view==="watch"?"live":view))));
   $("chatNavLabel").textContent=isSpv?"Leads":"Ruang latihan";
-  $("chatAvatar").replaceChildren(); $("chatSub").classList.remove("live-dot");
+  $("chatAvatar").replaceChildren(); $("chatSub").classList.remove("live-dot"); $("pdfBtn").hidden=true;
   syncStream();
   renderLeads();
   if(view!=="chat") syncPhoneBar();
@@ -1070,6 +1071,7 @@ $("input").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.p
 $("input").addEventListener("input",e=>{ e.target.style.height="auto"; e.target.style.height=Math.min(150,e.target.scrollHeight)+"px"; });
 $("gradeBtn").onclick=()=>{ const c=chats[activeId]; if(!c||busyId) return; askLabel(c); };
 $("aiLeadBtn").onclick=generateLead;
+$("pdfBtn").onclick=()=>{ const r=chats[activeId]?.evalRec; if(r) printReport(r); };
 $("resetBtn").onclick=()=>{ if(busyId) return; if(recog) recog.abort(); if(audio) audio.pause(); delete chats[activeId]; render(); };
 $("chatNav").onclick=()=>{ view="chat"; document.body.classList.remove("show-left"); render(); };
 $("weekBtn").onclick=()=>{ if(!isSpv) return; view="mingguan"; document.body.classList.remove("show-left"); loadWeekly(); render(); };

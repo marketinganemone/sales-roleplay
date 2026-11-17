@@ -259,7 +259,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/healthz") return sendJson(res, 200, { ok: true });
     if (req.method === "GET" && pathname === "/login") {
       if (role) { res.writeHead(302, { location: "/" }); return res.end(); }
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" }); // selalu ambil versi terbaru setelah deploy
       return res.end(LOGIN);
     }
     if (req.method === "POST" && pathname === "/api/login") {
@@ -282,7 +282,7 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" }); // selalu ambil versi terbaru setelah deploy
       return res.end(INDEX);
     }
     if (req.method === "GET" && pathname === "/api/me") return sendJson(res, 200, { role, name: who.name, personal: who.personal });
