@@ -103,9 +103,9 @@ Aktif kalau `ELEVENLABS_API_KEY` ada di `.env` (tanpa key, tombolnya tidak muncu
 
 Tombol **Laporan mingguan** (khusus SPV) merangkum latihan Senin–Minggu (WIB) dibanding minggu sebelumnya: jumlah sesi, sales aktif, rata-rata tim, sales paling progres, yang perlu perhatian, yang belum latihan (akun aktif atau yang latihan minggu lalu), aspek terlemah tim, jebakan dan kendala yang paling sering gagal, dan tabel per sales. Angka dihitung langsung dari sesi (koreksi SPV ikut terhitung) lewat `GET /api/weekly?offset=-N`; tombol **Salin ringkasan untuk WhatsApp** menyalin versi teks untuk grup tim.
 
-## Laporan PDF per sesi
+## Laporan PDF per sales
 
-Kartu hasil penilaian (di room chat sales dan detail sesi di Report tim) punya tombol **Download PDF**. Tombol membuka dialog print browser dengan tata letak A4 khusus; pilih **Simpan sebagai PDF**. Isinya: skor total, hasil percakapan, kategori lead, skor dan arti tiap aspek, fokus latihan, kekuatan, perbaikan dengan contoh kalimat, progres kelemahan, kendala, jebakan, transkrip, dan bagian **Penjelasan data** (cara skor dihitung, sumber penilaian, arti setiap status, definisi kategori lead). Nama file otomatis memakai nama sales, lead, dan tanggal.
+Di **Report tim** (SPV), tiap kartu sales punya tombol **Download PDF**. Tombol membuka dialog print browser dengan tata letak A4; pilih **Simpan sebagai PDF**. Isinya rekap semua sesi sales itu: rata-rata skor, tren, persentase lolos jebakan dan kategori lead tepat, rata-rata dan arti tiap aspek, aspek yang paling perlu dilatih, ringkasan coaching (kalau sudah dibuat), masalah, kendala, dan jebakan yang paling sering gagal, riwayat sesi, serta **Penjelasan data** (cara tiap angka dihitung, sumber penilaian, definisi kategori lead). Nama file otomatis memakai nama sales dan tanggal.
 
 ## Kategori lead
 
