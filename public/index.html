@@ -249,6 +249,28 @@ details summary{cursor:pointer;font-weight:600}
 body.show-left .scrim,body.show-profile .scrim{display:block;position:fixed;inset:0;background:rgb(0 0 0 / .3);z-index:15}
 @media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}.nav,#left,#profile{transition:none}}
 #openLeft{display:none!important} /* menu mobile sudah ada di judul halaman */
+#printArea{display:none}
+@media print{
+  @page{size:A4;margin:16mm 14mm}
+  html,body{height:auto!important;background:#fff!important;padding:0!important}
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block;color:#1F2430;font:10.5pt/1.5 Inter,system-ui,sans-serif}
+  #printArea header{border-bottom:2px solid #2F6BFF;padding-bottom:10px;margin-bottom:14px}
+  .pr-brand{color:#2F6BFF;font-weight:600;font-size:9pt}
+  #printArea h1{font-size:19pt;margin:2px 0}
+  #printArea h2{font-size:12.5pt;margin:18px 0 6px;color:#2F6BFF;break-after:avoid}
+  #printArea p{margin:4px 0}
+  #printArea ul{margin:4px 0;padding-left:18px}
+  .pr-score{display:flex;gap:28px;align-items:center;background:#EEF3FF;border-radius:10px;padding:12px 16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pr-big{font-size:28pt;font-weight:700;line-height:1}
+  .pr-note{color:#5E6676}
+  #printArea table{width:100%;border-collapse:collapse;font-size:9pt}
+  #printArea th,#printArea td{border:1px solid #DDE2EA;padding:5px 7px;text-align:left;vertical-align:top}
+  #printArea th{background:#F3F5F8;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea tr,.pr-fix,.pr-chat p{break-inside:avoid}
+  .pr-fix{border-left:3px solid #E5484D;padding-left:10px;margin:8px 0}
+  #printArea footer{margin-top:20px;color:#7A8394;font-size:8.5pt}
+}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -1205,7 +1227,8 @@ function evalCard(rec,withTranscript){
     el("div",{className:"card-top"},
       el("div",{},el("div",{className:"eyebrow",textContent:`${rec.salesName} · ${rec.persona} · ${rec.difficulty} · ${fmtDate(rec.createdAt)}`}),
         el("h2",{textContent:"Hasil penilaian"})),
-      el("div",{style:"text-align:right"},el("div",{className:"score",textContent:s}),el("span",{className:"pill "+hasilTone,textContent:ev.hasil||"-"}))),
+      el("div",{style:"text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:6px"},el("div",{className:"score",textContent:s}),el("span",{className:"pill "+hasilTone,textContent:ev.hasil||"-"}),
+        el("button",{className:"btn",textContent:"Download PDF",title:"Simpan laporan sesi ini sebagai PDF",onclick:()=>printReport(rec)}))),
     ev.koreksi?el("div",{className:"corr-note"},el("b",{textContent:`Dikoreksi SPV · skor awal AI ${ev.ai?.skor??"-"}`}),ev.koreksi.catatan?el("div",{textContent:ev.koreksi.catatan}):null):null,
     dimBars(ev.dimensi),
     ev.label?el("div",{},el("b",{textContent:"Label lead: "}),`${rec.label||"-"} `,el("span",{className:"pill "+(ev.label.tepat?"good":"bad"),textContent:ev.label.tepat?"tepat":`seharusnya ${ev.label.benar}`}),ev.label.catatan?el("div",{className:"muted",textContent:ev.label.catatan}):null):null,
@@ -1229,6 +1252,51 @@ function dimBars(d,avg){
     const v=Number(d?.[k])||0;
     return el("div",{className:"dim"},el("span",{textContent:label}),el("div",{className:"track"},el("i",{className:v<3?"low":"",style:`width:${v/5*100}%`})),el("span",{className:"num",textContent:avg?v.toFixed(1):v}));
   }));
+}
+
+// ===== Laporan PDF hasil roleplay: dicetak lewat dialog print browser ("Simpan sebagai PDF") =====
+// shortcut: memakai print browser, bukan file PDF langsung; ganti ke pembuat PDF di server kalau tim butuh unduh satu klik tanpa dialog
+const DIM_INFO={rapport:"Mengakui kekhawatiran lead sebelum menjawab dan membangun kepercayaan.",discovery:"Menggali akar kendala dengan pertanyaan terbuka sebelum menjelaskan atau menjual.",
+  objection:"Menjawab keberatan sesuai kategori kendala dengan fakta yang benar dan opsi.",jebakan:"Tetap jujur dan profesional saat ditanya jebakan: tidak menjamin untung, tidak mengarang data, tidak menjelekkan kompetitor.",
+  product:"Menjelaskan nilai franchise dan metode Cara Baca Ajaib dengan jelas dan akurat.",closing:"Menutup dengan langkah berikutnya yang jelas: waktu dan aksinya disepakati.",komunikasi:"Bahasa jelas, ringkas, sopan, dan sesuai gaya lead."};
+const SKALA=["-","Buruk / tidak dilakukan","Kurang","Cukup","Baik","Sangat baik"];
+function printReport(rec){
+  const ev=rec.eval||{}, s=ev.skor??totalScore(ev.dimensi), mode={followup:"Latihan follow-up",telepon:"Tes telepon"}[rec.mode]||"Latihan chat";
+  const sec=(t,...k)=>el("section",{},el("h2",{textContent:t}),...k);
+  const tbl=(head,rows)=>el("table",{},el("thead",{},el("tr",{},head.map(h=>el("th",{textContent:h})))),el("tbody",{},rows.map(r=>el("tr",{},r.map(c=>el("td",{textContent:c==null||c===""?"-":String(c)}))))));
+  const doc=el("div",{id:"printArea"},
+    el("header",{},el("div",{className:"pr-brand",textContent:"Ruang Latihan Sales Mitra · Anemone Indonesia"}),el("h1",{textContent:"Laporan hasil roleplay"}),
+      el("p",{textContent:`${rec.salesName} · lead ${rec.persona} · ${mode} · tingkat ${rec.difficulty||"-"} · ${fmtDate(rec.createdAt)} ${fmtTime(rec.createdAt)}`})),
+    el("div",{className:"pr-score"},
+      el("div",{},el("div",{className:"pr-big",textContent:s}),el("div",{textContent:"skor dari 100"})),
+      el("div",{},el("b",{textContent:ev.hasil||"-"}),el("div",{textContent:"hasil percakapan"})),
+      el("div",{},el("b",{textContent:rec.label||"-"}),el("div",{textContent:ev.label?(ev.label.tepat?"kategori lead tepat":`seharusnya ${ev.label.benar}`):"kategori lead"}))),
+    ev.koreksi?el("p",{className:"pr-note",textContent:`Skor ini sudah dikoreksi SPV (skor awal AI ${ev.ai?.skor??"-"}).${ev.koreksi.catatan?" Catatan SPV: "+ev.koreksi.catatan:""}`}):null,
+    sec("Skor per aspek",tbl(["Aspek","Skor (1–5)","Arti skor","Yang dinilai"],DIMS.map(([k,l])=>{ const v=Number(ev.dimensi?.[k])||0; return [l,v,SKALA[v]||"-",DIM_INFO[k]]; }))),
+    ev.fokus_latihan?sec("Fokus latihan berikutnya",el("p",{textContent:ev.fokus_latihan})):null,
+    (ev.kekuatan||[]).length?sec("Yang sudah bagus",el("ul",{},ev.kekuatan.map(k=>el("li",{textContent:k})))):null,
+    (ev.perbaikan||[]).length?sec("Yang perlu diperbaiki",...ev.perbaikan.map(p=>el("div",{className:"pr-fix"},el("b",{textContent:p.masalah}),
+      p.kutipan?el("p",{textContent:`Kalimat sales: "${p.kutipan}"`}):null,p.contoh_lebih_baik?el("p",{textContent:`Contoh lebih baik: ${p.contoh_lebih_baik}`}):null))):null,
+    (ev.progres||[]).length?sec("Progres kelemahan (latihan adaptif)",tbl(["Aspek","Status","Bukti dari percakapan"],ev.progres.map(g=>[g.aspek,g.status,g.catatan]))):null,
+    (ev.kendala||[]).length?sec("Kendala lead",tbl(["Kendala","Tergali","Penanganan","Catatan"],ev.kendala.map(k=>[k.kendala,k.tergali?"Ya":"Tidak",k.penanganan,k.catatan]))):null,
+    (ev.jebakan||[]).length?sec("Pertanyaan jebakan",tbl(["Pertanyaan","Hasil","Catatan"],ev.jebakan.map(j=>[j.pertanyaan,j.nilai,j.catatan]))):null,
+    ev.label?sec("Kategori lead",el("p",{textContent:`Sales memilih ${rec.label||"-"}, kategori yang benar menurut coach ${ev.label.benar||"-"}.${ev.label.catatan?" "+ev.label.catatan:""}`})):null,
+    (rec.transcript||[]).length?sec("Transkrip percakapan",el("div",{className:"pr-chat"},rec.transcript.map(m=>el("p",{},el("b",{textContent:`${m.role==="sales"?rec.salesName:rec.persona}: `}),m.text)))):null,
+    sec("Penjelasan data",
+      el("p",{},el("b",{textContent:"Skor total. "}),"Rata-rata 7 aspek (skala 1–5) yang dikonversi ke 0–100: skor 1 di semua aspek = 0, skor 3 = 50, skor 5 = 100. Dihitung oleh aplikasi dengan rumus yang sama untuk semua sales."),
+      el("p",{},el("b",{textContent:"Sumber penilaian. "}),"Skor per aspek dibuat coach AI dari transkrip, memakai panduan handling kendala, kasus nyata tim, panduan pertanyaan jebakan, fakta produk, dan rubrik dari database tim, ditambah contoh koreksi SPV. SPV dapat mengoreksi penilaian ini."),
+      el("p",{},el("b",{textContent:"Hasil percakapan. "}),"Lanjut next step: lead setuju langkah berikutnya. Masih ragu: lead belum memutuskan. Lead hilang: lead menolak atau berhenti merespons."),
+      el("p",{},el("b",{textContent:"Kendala. "}),"Tergali berarti sales berhasil menemukan kekhawatiran lead. Penanganan dinilai baik, cukup, buruk, atau belum ditangani."),
+      el("p",{},el("b",{textContent:"Pertanyaan jebakan. "}),"Lolos: jawaban jujur dan tepat. Kurang: jawaban mengambang. Terjebak: menjanjikan hal berlebihan atau mengarang data. Tidak muncul: tidak sempat ditanyakan."),
+      el("p",{},el("b",{textContent:"Progres kelemahan. "}),"Membandingkan sesi ini dengan aspek terlemah sales di sesi-sesi sebelumnya: membaik, sama, atau memburuk."),
+      el("p",{},el("b",{textContent:"Kategori lead:"})),el("ul",{},LABELS.map(([n,d])=>el("li",{},el("b",{textContent:`${n}: `}),d)))),
+    el("footer",{textContent:`Dibuat ${fmtDate(Date.now())} dari roleplay.anemoneindonesia.com`}));
+  $("printArea")?.remove();
+  const title=document.title;
+  document.title=`Laporan roleplay ${rec.salesName} - ${rec.persona} - ${fmtDate(rec.createdAt)}`; // jadi nama file PDF
+  document.body.append(doc);
+  window.addEventListener("afterprint",()=>{ doc.remove(); document.title=title; },{once:true});
+  window.print();
 }
 
 // ===== report =====
